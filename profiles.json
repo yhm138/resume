@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-30T01:40:32Z",
+  "generated_at": "2026-12-01T01:40:34Z",
   "stale": [
     "csdn"
   ],
@@ -48,7 +48,7 @@
   },
   "juejin": {
     "posts": 8,
-    "views": 3360,
+    "views": 3366,
     "diggs": 0,
     "followers": 2,
     "power": 97
@@ -72,6 +72,6 @@
   },
   "scriptcat": {
     "scripts": 6,
-    "installs": 2891
+    "installs": 2896
   }
 }
