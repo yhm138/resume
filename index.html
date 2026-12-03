@@ -1161,7 +1161,7 @@
         '<path class="nt-line" d="' + line.trim() + '"/>' +
         '<line class="nt-rule" x1="' + padL + '" y1="' + (H - padB) + '" x2="' + (W - padR) + '" y2="' + (H - padB) + '"/>' +
         '<circle class="nt-dot" cx="' + x(points[n - 1]).toFixed(1) + '" cy="' + y(points[n - 1].v).toFixed(1) + '" r="1.6"/>' +
-        '<text x="' + padL + '" y="' + (padT - 3) + '">' + Math.round(vmax).toLocaleString('en-US') + '</text>' +
+        '<text x="' + padL + '" y="' + (padT - 3) + '">max ' + Math.round(vmax).toLocaleString('en-US') + '</text>' +
         '<text x="' + padL + '" y="' + (H - 3) + '">' + md(t0) + '</text>' +
         '<text x="' + (W - padR) + '" y="' + (H - 3) + '" text-anchor="end">' + md(t1) + '</text>' +
         '</svg>';
@@ -1211,6 +1211,7 @@
           if (spec[0] === 'visitor-map.json' && spec[1][0] === 'countries') {
             v = v ? Object.keys(v).length : null;
           }
+          if (v === null || v === undefined || v === '') return;   // Number(null) 是 0，必须先挡掉
           v = Number(v);
           if (!isFinite(v)) return;
           if (prev !== null && v === prev) return;
@@ -1226,6 +1227,7 @@
       if (timer3) { clearTimeout(timer3); timer3 = null; }
       if (timer10) { clearTimeout(timer10); timer10 = null; }
       tip.hidden = true;
+      tip.innerHTML = '';          // 清掉上次的内容，避免隐藏后仍残留旧图被误读
       act = null;
     }
     function candidate(node) {

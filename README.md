@@ -84,6 +84,8 @@
 - **继续悬浮到 10 秒**：再画一张时间趋势图（SVG 折线 + 起止日期 + 最新值）。有历史的数据：`profiles.json` / `web-stats.json` / `chrome-users.json` / `visitor-map.json` 走 **git 提交历史**，即 `api.github.com/repos/yhm138/resume/commits?path=<file>` 拿最近 20 次提交，再逐个 SHA 读 `raw.githubusercontent.com/.../<sha>/<file>`，连续相同值去重；npm 三个包走 **npm downloads API 的逐日累计**。Worker / 浏览器直连 / 静态值没有历史，明确显示 `No trend history recorded.`，不补假数据。
 - **移动端**（`(hover: none)`）不创建浮层、不挂监听，功能自然不存在。
 - **覆盖范围**：带 `id` 的指标元素 + `.stat` / `.hl` 里的纯数字；正文普通文字里的数字不触发。
+- **图例**：左上角是序列最大值（前缀 `max`），底部是起止日期；下跌的指标不要把它读成最新值。
+- **口径**：npm downloads API 的逐日数据通常滞后一天，趋势图最后一天可能比 `read at` 少一天。
 - **成本**：首次悬浮某个数据文件会发 1 次 commits 请求 + 每个提交 1 次 raw 请求（≤20），之后走内存缓存；匿名 GitHub API 限额 60 次/小时/IP，超限时趋势图显示 `Trend unavailable.`。
 
 ## 通道细节
