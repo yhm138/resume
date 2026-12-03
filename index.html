@@ -206,12 +206,25 @@
   @keyframes leavein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
   @media (prefers-reduced-motion:reduce){dialog.leave[open]{animation:none}}
 
+  /* ---------- 数字悬浮 3 秒：显示上次更新时间 ---------- */
+  .numtip{position:absolute;z-index:40;max-width:300px;padding:6px 8px;border:1px solid var(--rule);
+    background:var(--paper);color:var(--ink-2);font-family:var(--mono);font-size:9px;letter-spacing:.06em;
+    line-height:1.55;box-shadow:0 8px 22px rgba(22,24,26,.10);pointer-events:none}
+  .numtip[hidden]{display:none}
+  .numtip .nt-meta{margin:0 0 4px}
+  .numtip svg{display:block;width:260px;height:auto;overflow:visible;margin-top:2px}
+  .numtip .nt-line{fill:none;stroke:var(--accent);stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round}
+  .numtip .nt-area{fill:rgba(18,63,77,.07)}
+  .numtip .nt-rule{stroke:var(--rule);stroke-width:.6}
+  .numtip .nt-dot{fill:var(--accent)}
+  .numtip text{font-family:var(--mono);font-size:7px;fill:var(--ink-3);letter-spacing:.04em}
+
   @media print{
     :root{--paper:#fff}
     body{background:#fff;font-size:10pt;line-height:1.55}
     body::before{display:none}
     .page{max-width:none;padding:0}
-    .live,footer .js-only,.dot{display:none}
+    .live,footer .js-only,.dot,.numtip{display:none}
     .masthead h1{font-size:28pt}
     .sec{padding-top:10pt}
     .entry{break-inside:avoid}
@@ -556,6 +569,11 @@
   // 每个格子只认一个来源。同一个指标被两个源写过一次就够，后来的低优先级源不许覆盖。
   var RANK = {};
   var R_WORKER = 3, R_SNAPSHOT = 2;
+  // 数字的「上次更新时间」：setFrom 时记下当前数据源与时间，悬浮 3 秒后由 .numtip 显示。
+  var UPD = {};          // id -> { kind: 'live' | 'worker' | 'snapshot', t: ms|null, label: string }
+  var NPM_SERIES = {};   // npm-dl id -> 逐日 [{day, downloads}]，趋势图用
+  var CUR = null;
+  function setSrc(kind, t, label) { CUR = { kind: kind, t: t, label: label || '' }; }
   function setFrom(id, text, rank) {
     if (text === null || text === undefined || text === '—') return;
     if ((RANK[id] || 0) > rank) return;
@@ -563,6 +581,7 @@
     if (!el) return;
     el.textContent = text;
     RANK[id] = rank;
+    if (CUR) UPD[id] = CUR;
   }
   function num(n) { return Number(n).toLocaleString('en-US'); }
 
@@ -600,6 +619,9 @@
   }
 
   function apply(m, rank) {
+    setSrc(rank === R_WORKER ? 'worker' : 'snapshot',
+           m.generated_at ? Date.parse(m.generated_at) : null,
+           rank === R_WORKER ? '' : 'metrics.json snapshot');
     setFrom('m-repos', fmt(m.github_repos), rank);
     if (m.greasyfork_installs != null) {
       setFrom('m-gf', fmt(m.greasyfork_installs), rank);
@@ -666,9 +688,11 @@
   ];
   Promise.allSettled([
     getJSON('https://api.github.com/users/' + GH_USER).then(function (u) {
+      setSrc('live', Date.now(), 'GitHub API');
       setFrom('m-repos', fmt(u.public_repos), R_WORKER);
     }),
     getJSON('https://api.greasyfork.org/en/users/' + GF_UID + '-138-aspen.json').then(function (u) {
+      setSrc('live', Date.now(), 'GreasyFork API');
       var list = u.scripts || [];
       var total = list.reduce(function (s, x) { return s + (x.total_installs || 0); }, 0);
       var good = list.reduce(function (s, x) { return s + (x.good_ratings || 0); }, 0);
@@ -680,6 +704,7 @@
   ].concat(SE_SITES.map(function (s) {
     return getJSON('https://api.stackexchange.com/2.3/users/' + s[2] +
                    '?site=' + s[1] + '&filter=default').then(function (d) {
+      setSrc('live', Date.now(), 'Stack Exchange API');
       var rep = ((d.items || [])[0] || {}).reputation;
       if (rep) setFrom(s[0], fmt(rep), R_WORKER);
     });
@@ -701,6 +726,7 @@
           });
           if (d.has_more && page < 5) { page += 1; step(); return; }
           if (g + si + b > 0) {
+            setSrc('live', Date.now(), 'Stack Exchange API');
             setFrom('se-gold', String(g), R_SNAPSHOT);
             setFrom('se-silver', String(si), R_SNAPSHOT);
             setFrom('se-bronze', String(b), R_SNAPSHOT);
@@ -716,6 +742,7 @@
   // 2e) 天池：公开 JSON 接口带 CORS，参赛场次每次访问现取
   getJSON('https://tianchi.aliyun.com/home/science/races?userId=1095279495628&pageNum=1&pageSize=10')
     .then(function (d) {
+      setSrc('live', Date.now(), 'Tianchi API');
       var total = d && d.data && d.data.total;
       if (total != null) setFrom('tc-count', String(total), R_WORKER);
     })
@@ -736,6 +763,7 @@
         })
         .then(function (list) {
           if (!Array.isArray(list)) throw new Error('unexpected payload');
+          setSrc('live', Date.now(), 'Codeberg API');
           seen += list.length;
           if (total == null && list.length === PAGE) { page += 1; step(); return; }
           var n = (total != null && isFinite(total)) ? total : seen;
@@ -763,6 +791,8 @@
         .then(function (j) {
           var list = j && j.downloads;
           if (!Array.isArray(list)) throw new Error('unexpected payload');
+          setSrc('live', Date.now(), 'npm downloads API');
+          NPM_SERIES[cfg[0]] = list;
           var total = list.reduce(function (s, d) { return s + (Number(d.downloads) || 0); }, 0);
           if (total > 0) setFrom(cfg[0], num(total), R_WORKER);
         })
@@ -776,6 +806,7 @@
   // 2c) 本地快照：知乎两个数只有这里有；博客园阅读数只在 Worker 没给值时用它补位
   getJSON('https://raw.githubusercontent.com/yhm138/resume/main/web-stats.json?v=1')
     .then(function (w) {
+      setSrc('snapshot', w.asof ? Date.parse(w.asof) : null, 'web-stats.json (.asof)');
       if (w.zhihu_voteup != null) setFrom('zh-voteup', fmt(w.zhihu_voteup), R_SNAPSHOT);
       if (w.zhihu_favorited != null) setFrom('zh-fav', fmt(w.zhihu_favorited), R_SNAPSHOT);
       if (w.zhihu_answers != null) setFrom('zh-answers', String(w.zhihu_answers), R_SNAPSHOT);
@@ -797,6 +828,7 @@
   //    所以 Cloudflare 和 GitHub Actions 都取不到，只能从住宅网络算好后发布）
   getJSON('https://raw.githubusercontent.com/yhm138/resume/main/chrome-users.json?v=1')
     .then(function (c) {
+      setSrc('snapshot', c && c.asof ? Date.parse(c.asof) : null, 'chrome-users.json');
       if (c && c.total) {
         // 数据条与正文的 Chrome 数字只能来自这一个文件
         setFrom('m-chrome', fmt(c.total), R_WORKER);
@@ -811,6 +843,7 @@
   //    浏览器直连必然失败，改由本机 update-profiles.py 发布 profiles.json（见 README）
   getJSON('https://raw.githubusercontent.com/yhm138/resume/main/profiles.json?t=' + Date.now())
     .then(function (p) {
+      setSrc('snapshot', p.generated_at ? Date.parse(p.generated_at) : null, 'profiles.json (.generated_at)');
       if (p.oeis) {
         if (p.oeis.sequences != null) setFrom('oeis-seqs', String(p.oeis.sequences), R_SNAPSHOT);
         if (p.oeis.revisions != null) setFrom('oeis-revs', String(p.oeis.revisions), R_SNAPSHOT);
@@ -953,6 +986,9 @@
           g.innerHTML = html;
           document.getElementById('vmap-total').textContent = total.toLocaleString('en-US');
           document.getElementById('vmap-countries').textContent = n;
+          var vt = m && m.generated_at ? Date.parse(m.generated_at) : null;
+          UPD['vmap-total'] = { kind: 'snapshot', t: vt, label: 'visitor-map.json (.generated_at)' };
+          UPD['vmap-countries'] = UPD['vmap-total'];
         })
         .catch(function () { /* 留 — */ });
     }
@@ -1024,6 +1060,222 @@
           .then(function (j) { apply('', (j.country || '').toUpperCase()); })
           .catch(function () { /* 保持 — */ });
       });
+  })();
+
+  // 6) 数字悬浮：3 秒显示「上次更新时间」，10 秒再显示「时间趋势图」。
+  //    live = 浏览器直连读取时刻；worker = /metrics 的 generated_at；snapshot = JSON 自带时间；
+  //    没有记录的就是静态值/不可用。趋势图只画真有历史的数据：
+  //    数据文件走 git 提交历史（profiles.json / web-stats.json / chrome-users.json / visitor-map.json），
+  //    npm 三个包走 npm downloads API 的逐日累计；其它指标明确显示没有记录。
+  (function numberTooltips() {
+    // 移动端（没有 hover 能力）不启用：不创建浮层、不挂鼠标监听
+    if (window.matchMedia && window.matchMedia('(hover: none)').matches) return;
+    var tip = document.createElement('div');
+    tip.className = 'numtip';
+    tip.setAttribute('role', 'tooltip');
+    tip.hidden = true;
+    document.body.appendChild(tip);
+
+    var NUM = /^[#≈~×+-]?\s*[\d][\d,.\s]*[kKmMbB%+]?$/;
+    var REPO = 'yhm138/resume';
+    var TREND_FILES = {
+      'zh-voteup': ['web-stats.json', ['zhihu_voteup']],
+      'zh-fav': ['web-stats.json', ['zhihu_favorited']],
+      'zh-answers': ['web-stats.json', ['zhihu_answers']],
+      'zh-thanked': ['web-stats.json', ['zhihu_thanked']],
+      'cb-reads': ['web-stats.json', ['cnblogs_reads']],
+      'cb-posts': ['web-stats.json', ['cnblogs_posts']],
+      'csdn-visits': ['profiles.json', ['csdn', 'visits']],
+      'csdn-posts': ['profiles.json', ['csdn', 'posts']],
+      'jj-views': ['profiles.json', ['juejin', 'views']],
+      'jj-posts': ['profiles.json', ['juejin', 'posts']],
+      'sc-installs': ['profiles.json', ['scriptcat', 'installs']],
+      'sc-scripts': ['profiles.json', ['scriptcat', 'scripts']],
+      'gitee-commits': ['profiles.json', ['gitee', 'commits']],
+      'gitee-repos': ['profiles.json', ['gitee', 'repos']],
+      'cf-solved': ['profiles.json', ['codeforces', 'solved']],
+      'nc-solved': ['profiles.json', ['nowcoder', 'passed']],
+      'hr-certs': ['profiles.json', ['hackerrank', 'certificates']],
+      'oeis-revs': ['profiles.json', ['oeis', 'revisions']],
+      'm-chrome': ['chrome-users.json', ['total']],
+      'chrome-body': ['chrome-users.json', ['total']],
+      'vmap-total': ['visitor-map.json', ['total']],
+      'vmap-countries': ['visitor-map.json', ['countries']]
+    };
+    var trendCache = {};       // file -> Promise<[{t, j}]>
+    var timer3 = null, timer10 = null, act = null;
+
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function fmt(t) {
+      var d = new Date(t + 8 * 3600 * 1000);
+      return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' +
+             pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ' (UTC+8)';
+    }
+    function md(t) {
+      var d = new Date(t + 8 * 3600 * 1000);
+      return (d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+    }
+    function textFor(el) {
+      var m = el.id ? UPD[el.id] : null;
+      if (!m) return 'No update record · static or unavailable';
+      if (m.kind === 'live') return 'Live · read at ' + fmt(m.t) + (m.label ? ' · ' + m.label : '');
+      if (m.kind === 'worker') return 'Worker cache (10 min) · ' + (m.t ? fmt(m.t) : 'no timestamp');
+      if (m.t) return 'Snapshot · ' + fmt(m.t) + (m.label ? ' · ' + m.label : '');
+      return 'Snapshot · ' + (m.label || 'no timestamp');
+    }
+    function place(el) {
+      var r = el.getBoundingClientRect();
+      var left = r.left + window.pageXOffset + r.width / 2 - tip.offsetWidth / 2;
+      var min = window.pageXOffset + 8;
+      var max = window.pageXOffset + document.documentElement.clientWidth - tip.offsetWidth - 8;
+      if (left < min) left = min;
+      if (left > max) left = max;
+      tip.style.left = Math.round(left) + 'px';
+      var top = r.bottom + window.pageYOffset + 6;
+      if (r.bottom + tip.offsetHeight + 12 > window.innerHeight) {
+        top = r.top + window.pageYOffset - tip.offsetHeight - 6;
+      }
+      tip.style.top = Math.round(top) + 'px';
+    }
+    function base(el) {
+      tip.innerHTML = '<div class="nt-meta">' + textFor(el) + '</div>';
+      tip.hidden = false;
+      place(el);
+    }
+    function note(el, txt) {
+      tip.innerHTML = '<div class="nt-meta">' + textFor(el) + '</div><div class="nt-meta">' + txt + '</div>';
+      place(el);
+    }
+    function spark(points, label) {
+      var W = 260, H = 84, padL = 3, padR = 3, padT = 9, padB = 12;
+      var n = points.length, t0 = points[0].t, t1 = points[n - 1].t, vmin = Infinity, vmax = -Infinity;
+      points.forEach(function (p) { if (p.v < vmin) vmin = p.v; if (p.v > vmax) vmax = p.v; });
+      if (vmax === vmin) vmax = vmin + 1;
+      function x(p) { return t1 === t0 ? padL + (W - padL - padR) / 2 : padL + (p.t - t0) / (t1 - t0) * (W - padL - padR); }
+      function y(v) { return H - padB - (v - vmin) / (vmax - vmin) * (H - padT - padB); }
+      var line = '', i;
+      for (i = 0; i < n; i++) line += (i ? 'L' : 'M') + x(points[i]).toFixed(1) + ' ' + y(points[i].v).toFixed(1) + ' ';
+      var area = line + 'L' + x(points[n - 1]).toFixed(1) + ' ' + (H - padB) + ' L' + x(points[0]).toFixed(1) + ' ' + (H - padB) + ' Z';
+      return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Trend of ' + label + '">' +
+        '<path class="nt-area" d="' + area + '"/>' +
+        '<path class="nt-line" d="' + line.trim() + '"/>' +
+        '<line class="nt-rule" x1="' + padL + '" y1="' + (H - padB) + '" x2="' + (W - padR) + '" y2="' + (H - padB) + '"/>' +
+        '<circle class="nt-dot" cx="' + x(points[n - 1]).toFixed(1) + '" cy="' + y(points[n - 1].v).toFixed(1) + '" r="1.6"/>' +
+        '<text x="' + padL + '" y="' + (padT - 3) + '">' + Math.round(vmax).toLocaleString('en-US') + '</text>' +
+        '<text x="' + padL + '" y="' + (H - 3) + '">' + md(t0) + '</text>' +
+        '<text x="' + (W - padR) + '" y="' + (H - 3) + '" text-anchor="end">' + md(t1) + '</text>' +
+        '</svg>';
+    }
+    function pathValue(obj, path) {
+      for (var i = 0; i < path.length; i++) {
+        if (obj === null || obj === undefined) return null;
+        obj = obj[path[i]];
+      }
+      return obj;
+    }
+    function loadFileTrend(file) {
+      if (trendCache[file]) return trendCache[file];
+      var p = fetch('https://api.github.com/repos/' + REPO + '/commits?path=' + encodeURIComponent(file) + '&per_page=20',
+                    { headers: { Accept: 'application/vnd.github+json' } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (commits) {
+          commits = (commits || []).slice(0, 20).reverse();
+          return Promise.all(commits.map(function (c) {
+            return fetch('https://raw.githubusercontent.com/' + REPO + '/' + c.sha + '/' + file)
+              .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+              .then(function (j) { return { t: Date.parse(c.commit.author.date), j: j }; })
+              .catch(function () { return null; });
+          }));
+        })
+        .then(function (rows) { return rows.filter(Boolean); });
+      trendCache[file] = p;
+      p.catch(function () { delete trendCache[file]; });
+      return p;
+    }
+    function trendFor(el) {
+      var id = el.id;
+      if (id && NPM_SERIES[id] && NPM_SERIES[id].length > 1) {
+        var cum = 0, pts = [];
+        NPM_SERIES[id].forEach(function (d) {
+          cum += Number(d.downloads) || 0;
+          pts.push({ t: Date.parse(d.day + 'T00:00:00Z'), v: cum });
+        });
+        return Promise.resolve({ points: pts, label: 'npm downloads API · cumulative' });
+      }
+      var spec = id && TREND_FILES[id];
+      if (!spec) return Promise.resolve(null);
+      return loadFileTrend(spec[0]).then(function (rows) {
+        var pts = [], prev = null;
+        rows.forEach(function (row) {
+          var v = pathValue(row.j, spec[1]);
+          if (spec[0] === 'visitor-map.json' && spec[1][0] === 'countries') {
+            v = v ? Object.keys(v).length : null;
+          }
+          v = Number(v);
+          if (!isFinite(v)) return;
+          if (prev !== null && v === prev) return;
+          pts.push({ t: row.t, v: v });
+          prev = v;
+        });
+        return pts.length >= 2
+          ? { points: pts, label: 'git history · ' + spec[0] + ' · ' + (pts.length - 1) + ' changes' }
+          : null;
+      });
+    }
+    function hide() {
+      if (timer3) { clearTimeout(timer3); timer3 = null; }
+      if (timer10) { clearTimeout(timer10); timer10 = null; }
+      tip.hidden = true;
+      act = null;
+    }
+    function candidate(node) {
+      if (!node || node.nodeType !== 1) return null;
+      var el = node.closest ? node.closest('[id], .stat, .hl') : null;
+      if (!el) return null;
+      var txt = (el.textContent || '').trim();
+      if (!txt || txt.length > 14 || !NUM.test(txt)) return null;
+      return el;
+    }
+    document.addEventListener('mouseover', function (e) {
+      var el = candidate(e.target);
+      if (el === act) return;
+      hide();
+      if (!el) return;
+      act = el;
+      timer3 = setTimeout(function () {
+        timer3 = null;
+        if (act !== el) return;
+        base(el);
+        timer10 = setTimeout(function () {
+          timer10 = null;
+          if (act !== el) return;
+          trendFor(el).then(function (tr) {
+            if (act !== el) return;
+            if (!tr) { note(el, 'No trend history recorded.'); return; }
+            tip.innerHTML = '<div class="nt-meta">' + textFor(el) + '</div>' + spark(tr.points, tr.label) +
+                            '<div class="nt-meta">' + tr.label + '</div>';
+            place(el);
+          }).catch(function () {
+            if (act === el) note(el, 'Trend unavailable.');
+          });
+        }, 7000);
+      }, 3000);
+    });
+    document.addEventListener('mouseout', function (e) {
+      if (act && e.relatedTarget && act.contains(e.relatedTarget)) return;
+      hide();
+    });
+    document.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+    // vercount 的 PV/UV 由外部脚本异步填，读到值后补一条来源记录
+    setTimeout(function () {
+      ['vercount_value_site_pv', 'vercount_value_site_uv'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el && el.textContent.trim() !== '—') {
+          UPD[id] = { kind: 'live', t: Date.now(), label: 'vercount.one script' };
+        }
+      });
+    }, 8000);
   })();
 })();
 </script>

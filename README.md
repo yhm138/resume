@@ -78,6 +78,14 @@
 
 **页面最底部**（页脚里）是访客信息：`you · 城市, 国家`（ipinfo.io 按访客 IP 判断，带 `≈` 表示是估算值；点 `locate me` 用设备定位精修）、`views` / `visitors`（vercount 的整站 PV / UV，按域名计，不是本页单独计数），下面一张点阵世界地图：陆地用分隔线色画点，访客国家用 teal 圆点（半径随访问量开方增长），数据来自 `visitor-map.json` 的每日快照。这两块都带 `js-only`，打印时不出现。
 
+## 数字悬浮提示（桌面端）
+
+- **悬浮 3 秒**：浮层显示该数字的「上次更新时间」。来源分四类：`Live · read at …`（浏览器直连，值为本次读取时刻）、`Worker cache (10 min) · …`（Cloudflare Worker 的 `generated_at`）、`Snapshot · … · 文件名`（仓库 JSON 自带的 `generated_at` / `asof`；`chrome-users.json` 没有时间戳，显示 `no timestamp`）、`No update record · static or unavailable`（页面里写死的兜底值，或没有记录）。
+- **继续悬浮到 10 秒**：再画一张时间趋势图（SVG 折线 + 起止日期 + 最新值）。有历史的数据：`profiles.json` / `web-stats.json` / `chrome-users.json` / `visitor-map.json` 走 **git 提交历史**，即 `api.github.com/repos/yhm138/resume/commits?path=<file>` 拿最近 20 次提交，再逐个 SHA 读 `raw.githubusercontent.com/.../<sha>/<file>`，连续相同值去重；npm 三个包走 **npm downloads API 的逐日累计**。Worker / 浏览器直连 / 静态值没有历史，明确显示 `No trend history recorded.`，不补假数据。
+- **移动端**（`(hover: none)`）不创建浮层、不挂监听，功能自然不存在。
+- **覆盖范围**：带 `id` 的指标元素 + `.stat` / `.hl` 里的纯数字；正文普通文字里的数字不触发。
+- **成本**：首次悬浮某个数据文件会发 1 次 commits 请求 + 每个提交 1 次 raw 请求（≤20），之后走内存缓存；匿名 GitHub API 限额 60 次/小时/IP，超限时趋势图显示 `Trend unavailable.`。
+
 ## 通道细节
 
 - **浏览器直连**：GitHub、GreasyFork、Stack Exchange、天池、Codeberg（Gitea/Forgejo API）、npm downloads API（`api.npmjs.org`）都带 CORS，页面每次访问直接取；SE 徽章走 `users/21083779/associated`，117 个分站 > 100 条/页，必须翻页，否则少算（曾少算成 306）。
