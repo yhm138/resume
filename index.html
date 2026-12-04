@@ -1357,8 +1357,52 @@
       'ros-tasks': rosettaTrend,
       'm-blog': blogTrend
     };
+    var HISTORY_KEYS = {
+      'm-se': 'stackexchange_rep', 'se-total': 'stackexchange_rep',
+      'se-sites': 'stackexchange_sites',
+      'm-pypi': 'pypi_total', 'pypi-body': 'pypi_total',
+      'm-leetcode': 'leetcode_solved',
+      'm-rosetta': 'rosetta_tasks', 'ros-tasks': 'rosetta_tasks', 'ros-new': 'rosetta_new',
+      'cw-katas': 'codewars_katas', 'cw-honor': 'codewars_honor',
+      'lc-global': 'leetcode_global_solved',
+      'm-gf': 'greasyfork_installs', 'gf-installs': 'greasyfork_installs',
+      'gf-scripts': 'greasyfork_scripts', 'gf-good': 'greasyfork_good',
+      'm-repos': 'github_repos', 'cbg-repos': 'codeberg_repos',
+      'tc-count': 'tianchi_races',
+      'se-gold': 'se_gold', 'se-silver': 'se_silver', 'se-bronze': 'se_bronze',
+      'se-badges': 'se_badges_total', 'm-sebadges': 'se_badges_total'
+    };
+    var historyCache = null;
+    function loadHistory() {
+      if (!historyCache) {
+        historyCache = fetchJson('https://raw.githubusercontent.com/' + REPO + '/main/metrics-history.json?t=' + Date.now())
+          .then(function (h) { return (h && h.series) || {}; });
+        historyCache.catch(function () { historyCache = null; });
+      }
+      return historyCache;
+    }
+    // 每日快照：真实观测值，优先于重建历史；不足 2 天就回退到下面的重建/文件历史
+    function historyTrend(id) {
+      var key = id && HISTORY_KEYS[id];
+      if (!key) return Promise.resolve(null);
+      return loadHistory().then(function (series) {
+        var raw = series[key] || [], pts = [];
+        raw.forEach(function (p) {
+          var t = Date.parse(p[0] + 'T00:00:00Z'), v = Number(p[1]);
+          if (isFinite(t) && isFinite(v)) pts.push({ t: t, v: v });
+        });
+        return pts.length >= 2
+          ? { points: pts, label: 'daily snapshots · metrics-history.json · ' + pts.length + ' days' }
+          : null;
+      });
+    }
     function trendFor(el) {
       var id = el.id;
+      return historyTrend(id).then(function (tr) {
+        return tr || fallbackTrend(id);
+      });
+    }
+    function fallbackTrend(id) {
       if (id && NPM_SERIES[id] && NPM_SERIES[id].length > 1) {
         var cum = 0, pts = [];
         NPM_SERIES[id].forEach(function (d) {

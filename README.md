@@ -82,15 +82,16 @@
 
 - **悬浮 3 秒**：浮层显示该数字的「上次更新时间」。来源分四类：`Live · read at …`（浏览器直连，值为本次读取时刻）、`Worker cache (10 min) · …`（Cloudflare Worker 的 `generated_at`）、`Snapshot · … · 文件名`（仓库 JSON 自带的 `generated_at` / `asof`；`chrome-users.json` 没有时间戳，显示 `no timestamp`）、`No update record · static or unavailable`（页面里写死的兜底值，或没有记录）。
 - **继续悬浮到 5 秒**：再画一张时间趋势图（SVG 折线 + 纵轴 4–7 条刻度网格 + 起止/中点日期）。数据来源分三类，图注会写明：
-  1. **git 提交历史**：`profiles.json` / `web-stats.json` / `chrome-users.json` / `visitor-map.json` —— `api.github.com/repos/yhm138/resume/commits?path=<file>` 取最近 20 次提交，再逐个 SHA 读 raw 文件，连续相同值去重；博客总阅读（`m-blog`）由 csdn + juejin + cnblogs 三条历史按日期合并算出（缺一个分量就不出点）。
-  2. **公开 API 的逐日/逐条记录**：npm 三个包用 npm downloads API 的逐日累计；Codewars 用 `code-challenges/completed` 的 `completedAt`。
-  3. **按创建时间重建（图注写 `reconstructed`）**：GitHub 仓库数（每个仓库的 `created_at` 推累计）、Codeberg 仓库数（同上）、GreasyFork 脚本数（每个脚本的 `created_at`）、RosettaCode 任务页数（MediaWiki `usercontribs` 的 `timestamp` 推累计不同 ns0 页面）。
-  仍然没有公开历史的：SE 声望/徽章（API 只有当前值，按站查历史要 100+ 次请求）、PyPI 下载（pypistats 没有 CORS 头）、GF 安装量（只有当天 `daily_installs`）、LeetCode / leetcode.com（无公开历史接口）、天池（只有 3 场比赛）、AoC（静态），这些显示 `No trend history recorded.`，不补假数据。
+  1. **每日快照（真实观测，优先）**：`metrics-history.json` —— 任务 B 每天 09:40 抓一次，覆盖 SE 声望/分站/徽章、PyPI 下载、LeetCode、Codewars、GF 安装量/脚本/好评、GitHub 仓库数、Codeberg 仓库数、天池场次、RosettaCode（仅主通道）；文件里每个指标是 `[["YYYY-MM-DD", 值], …]`，页面对每个指标取最近 400 天里 ≥2 天的点画图，图注为 `daily snapshots · metrics-history.json · N days`。
+  2. **git 提交历史**：`profiles.json` / `web-stats.json` / `chrome-users.json` / `visitor-map.json` —— `api.github.com/repos/yhm138/resume/commits?path=<file>` 取最近 20 次提交，再逐个 SHA 读 raw 文件，连续相同值去重；博客总阅读（`m-blog`）由 csdn + juejin + cnblogs 三条历史按日期合并算出（缺一个分量就不出点）。
+  3. **公开 API 的逐日/逐条记录**：npm 三个包用 npm downloads API 的逐日累计；Codewars 用 `code-challenges/completed` 的 `completedAt`。
+  4. **按创建时间重建（图注写 `reconstructed`）**：GitHub 仓库数（每个仓库的 `created_at` 推累计）、Codeberg 仓库数（同上）、GreasyFork 脚本数（每个脚本的 `created_at`）、RosettaCode 任务页数（MediaWiki `usercontribs` 的 `timestamp` 推累计不同 ns0 页面）。
+  每日快照上线前这些指标确实没有历史（SE 声望/徽章、PyPI、LeetCode、GF 安装量、天池等只能拿到当前值）；现在从 2026-12-04 起由 `metrics-history.json` 逐日累积，**不足 2 天的指标先显示 `No trend history recorded.`**，等第二天起自动出图。AoC 是静态值，永远不画。
   口径差异：RosettaCode 用 contribs 重建出 464 个不同 ns0 页面，Worker 的「465 任务页」来自账号贡献页，差 1 个（页面改名/删除无法从 contribs 复原），图注写的是 `464 distinct ns0 pages`。
 - **图的画法**：纵轴不强制从 0 起，用序列 min→max 拉伸；刻度是 nice-number 的 4–7 条（十进制的 1/2/5 × 10^n，并把序列两端补成刻度），右侧标数值，底部标起止与中点日期；序列值全相同时按 min+1 处理避免除零。
 - **移动端**（`(hover: none)`）不创建浮层、不挂监听，功能自然不存在。
 - **覆盖范围**：带 `id` 的指标元素 + `.stat` / `.hl` 里的纯数字；正文普通文字里的数字不触发。
-- **图例**：左上角是序列最大值（前缀 `max`），底部是起止日期；下跌的指标不要把它读成最新值。
+- **图例**：纵轴刻度含序列两端值（4–7 条，右侧标数值），底部是起止与中点日期；纵轴按 min→max 拉伸，不表示绝对 0 起点。
 - **口径**：npm downloads API 的逐日数据通常滞后一天，趋势图最后一天可能比 `read at` 少一天。
 - **成本**：首次悬浮某个数据文件会发 1 次 commits 请求 + 每个提交 1 次 raw 请求（≤20）；重建类趋势各 1 次请求（GitHub repos / Codeberg repos / GreasyFork / Codewars），RosettaCode 需要 1–3 次分页；之后都走内存缓存。匿名 GitHub API 限额 60 次/小时/IP，超限时趋势图显示 `Trend unavailable.`。
 
@@ -102,7 +103,7 @@
   - 口径差异：账号页抓到 118 站 / 24,701；SE API `associated` 是 117 站 / 24,600。两个都算对，只是站点集合不同，页面按抓到的那个数显示。
   - RosettaCode 会间歇性被 Cloudflare challenge：主通道（账号页）挂掉时 Worker 会退到 MediaWiki `usercontribs` 兜底，但那条只返回 204 条贡献行、口径和 465 个任务页不同，页面只在 `sources.rosetta == "primary"` 时采用，否则保留 465 / 43；两条都失败也一样落到静态值。
 - **本机任务 A**（`\resume chrome users`，每天 09:30，`C:\Users\Yangh\resume-metrics\run.cmd`）：`update-chrome-users.py` + `update-web-stats.py`，通过 `gh` 直接提交；跑的是拒绝机房 IP 的源（Chrome Web Store、知乎）。任务 B 也会跑一次 `update-web-stats.py`（见下），两边都跑是刻意的冗余：`web-stats.json` 值没变就不提交，不会有重复提交；`chrome-users.json` 内容没变同样不提交；发布撞车（别人刚写过）会重试一次。wrapper 先探测 `127.0.0.1:7897`（Clash 混合端口），通了就显式设 `HTTP(S)_PROXY`（大小写都设）并把状态写进日志第一行（`proxy http://127.0.0.1:7897` 或 `not reachable, running direct`）；两个脚本的退出码都会进日志并向上传，任务计划里的 Last Result 非 0 就是失败。
-- **本机任务 B**（`\resume profile stats`，每天 09:40）：仓库根目录 `python update-profiles.py`，跑完再用同一个 Python 跑 `C:\Users\Yangh\resume-metrics\update-web-stats.py`（知乎 + 博客园 → `web-stats.json`）；两个脚本的退出码都会写进日志并向上传递，任一失败任务结果就是失败；wrapper 同样先探测 `127.0.0.1:7897` 再决定是否显式设代理。`update-profiles.py` 每次先 `git fetch` + `git rebase origin/main` 再动手——任务 A 用 gh API 直接写主分支，不同步就 push 会被 `fetch first` 拒掉（2026-11 因此静默失败两周）；push 失败重试 3 次、每次重试前再同步一次；只要本地还有没推的提交，即使本次数字没变也会补推；访客地图每次都重算，但计数没变就不重写（`generated_at` 单独变不值得一次提交）；某个源返回全 null（反爬页、页面改版）按失败处理、保留上一次的值，部分字段为 null 时也只补非空字段；失败会打印 `ERROR:` 并以非零码退出，完整日志在 `%LOCALAPPDATA%\resume-profile-task.log`。跑的是无 CORS 的源（OEIS、Observable、Code360、CSDN、掘金、Gitee、牛客、Codeforces、HackerRank、Bluesky、Mastodon、ScriptCat）。
+- **本机任务 B**（`\resume profile stats`，每天 09:40）：仓库根目录 `python update-profiles.py`，跑完再用同一个 Python 跑 `C:\Users\Yangh\resume-metrics\update-web-stats.py`（知乎 + 博客园 → `web-stats.json`），再跑 `update-history.py` 追加 `metrics-history.json`；三个脚本的退出码都会写进日志并向上传递，任一失败任务结果就是失败；wrapper 同样先探测 `127.0.0.1:7897` 再决定是否显式设代理。`update-profiles.py` 每次先 `git fetch` + `git rebase origin/main` 再动手——任务 A 用 gh API 直接写主分支，不同步就 push 会被 `fetch first` 拒掉（2026-11 因此静默失败两周）；push 失败重试 3 次、每次重试前再同步一次；只要本地还有没推的提交，即使本次数字没变也会补推；访客地图每次都重算，但计数没变就不重写（`generated_at` 单独变不值得一次提交）；某个源返回全 null（反爬页、页面改版）按失败处理、保留上一次的值，部分字段为 null 时也只补非空字段；失败会打印 `ERROR:` 并以非零码退出，完整日志在 `%LOCALAPPDATA%\resume-profile-task.log`。跑的是无 CORS 的源（OEIS、Observable、Code360、CSDN、掘金、Gitee、牛客、Codeforces、HackerRank、Bluesky、Mastodon、ScriptCat）。
 - **访客信息**：城市/国家靠 ipinfo.io（失败退回 api.country.is，只到国家），PV/UV 靠 vercount.one 的脚本（写一个 1 年期 cookie 用来判首次 UV，本地 localStorage 缓存上次值）。这两项都会把访客 IP 发给第三方；页面本身不写 cookie。两者都失败时显示 `—`，不影响其它数字。
 
   城市前加 `≈` 是因为 IP 库只能到 ISP 登记的机房城市（合肥的家宽常被判成上海）；点 `locate me` 走浏览器 Geolocation（Wi-Fi/GPS，授权一次、之后每次访问静默复用），坐标只发给 BigDataCloud 的 client 反查接口换地名，精修时不再给该国计数器 +1。拒绝授权或设备定位失败就保留 IP 估算值，不影响其它数字。
@@ -125,6 +126,8 @@
 | `profiles.json` | 12 个平台的计数器（见上表「每天」部分） |
 | `visitor-map.json` | 各国家访客数（abacus 计数器聚合，每日快照；计数不变不重写） |
 | `update-profiles.py` | 采集 `profiles.json` + `visitor-map.json`，先 fetch+rebase 再 commit + push（失败重试、非零退出） |
+| `metrics-history.json` | 每日快照：没有公开历史的指标（SE 声望/徽章、PyPI、LeetCode、Codewars、GF 安装量、GitHub/Codeberg 仓库数、天池）逐日一行，页面趋势图直接读它，保留最近 400 天 |
+| `update-history.py` | 任务 B 的第三步：抓 Worker + 各直连接口，追加当天快照；同一天重复跑只更新值，不会多提交 |
 | `worker.js` | Cloudflare Worker 源码（改完手动粘到控制台部署；仓库这份是源，不是部署产物） |
 
 ## 项目条目（页面 05 节）
@@ -156,6 +159,7 @@ npm 周下载快照（写表时的记录；页面现在展示动态累计值，�
 ## 维护
 
 - **刷新快照**：`python metrics.py && git add metrics.json && git commit -m "chore: refresh metrics" && git push`
+- **重置/缩短趋势历史**：`metrics-history.json` 每个序列最多 400 天（`update-history.py` 的 `MAX_DAYS`）；想清空就删掉该文件里对应序列（或整个文件）再等下一次任务 B 重新从当天开始记。
 - **改 Worker**：编辑仓库里的 `worker.js` → 复制粘贴到 Cloudflare 控制台 → 部署；然后开 `https://autumn-thunder-2ee6.aspen1382020.workers.dev/` 看每个源是 `primary` / `fallback` / `unavailable`，再开 `?nocache=1` 确认新值。
 - **刷新 Chrome / 知乎 / 博客园**（任务 A，每天 09:30，日志 `C:\Users\Yangh\resume-metrics\run.log`）：手动跑 `python C:\Users\Yangh\resume-metrics\update-chrome-users.py` 或 `... \update-web-stats.py`（都幂等：值没变就打印 `unchanged, not publishing` 并以 0 退出）。
 - **刷新平台计数器 / 访客地图**（任务 B，每天 09:40，日志 `%LOCALAPPDATA%\resume-profile-task.log`）：仓库根目录 `python update-profiles.py`；单独重算访客地图要跑完整的 64 个国家 GET，约 30 秒。
