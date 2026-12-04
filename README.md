@@ -91,7 +91,7 @@
 - **覆盖范围**：带 `id` 的指标元素 + `.stat` / `.hl` 里的纯数字；正文普通文字里的数字不触发。
 - **图例**：左上角是序列最大值（前缀 `max`），底部是起止日期；下跌的指标不要把它读成最新值。
 - **口径**：npm downloads API 的逐日数据通常滞后一天，趋势图最后一天可能比 `read at` 少一天。
-- **成本**：首次悬浮某个数据文件会发 1 次 commits 请求 + 每个提交 1 次 raw 请求（≤20），之后走内存缓存；匿名 GitHub API 限额 60 次/小时/IP，超限时趋势图显示 `Trend unavailable.`。
+- **成本**：首次悬浮某个数据文件会发 1 次 commits 请求 + 每个提交 1 次 raw 请求（≤20）；重建类趋势各 1 次请求（GitHub repos / Codeberg repos / GreasyFork / Codewars），RosettaCode 需要 1–3 次分页；之后都走内存缓存。匿名 GitHub API 限额 60 次/小时/IP，超限时趋势图显示 `Trend unavailable.`。
 
 ## 通道细节
 
