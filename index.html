@@ -1159,21 +1159,25 @@
       var plotR = W - padR;
       var n = points.length, t0 = points[0].t, t1 = points[n - 1].t, vmin = Infinity, vmax = -Infinity;
       points.forEach(function (p) { if (p.v < vmin) vmin = p.v; if (p.v > vmax) vmax = p.v; });
-      if (vmax === vmin) vmax = vmin + 1;
+      var flat = (vmax === vmin);
+      if (flat) vmax = vmin + 1;   // 只用于避免除零；画的时候放在中间，刻度只标 vmin
       function x(p) { return t1 === t0 ? padL + (plotR - padL) / 2 : padL + (p.t - t0) / (t1 - t0) * (plotR - padL); }
-      function y(v) { return H - padB - (v - vmin) / (vmax - vmin) * (H - padT - padB); }
+      function y(v) { return flat ? padT + (H - padT - padB) / 2 : H - padB - (v - vmin) / (vmax - vmin) * (H - padT - padB); }
       var line = '', i;
       for (i = 0; i < n; i++) line += (i ? 'L' : 'M') + x(points[i]).toFixed(1) + ' ' + y(points[i].v).toFixed(1) + ' ';
       var area = line + 'L' + x(points[n - 1]).toFixed(1) + ' ' + (H - padB) + ' L' + x(points[0]).toFixed(1) + ' ' + (H - padB) + ' Z';
-      // 纵轴刻度：nice-number，目标 4 条（不够 3 条就减半步长），最多 6 条
+      // 纵轴刻度：nice-number，目标 4 条（不够 3 条就减半步长），最多 6 条；
+      // 整数序列的步长不降到 1 以下，否则 Math.round 后会出现重复标签
+      var ints = points.every(function (p) { return Math.abs(p.v - Math.round(p.v)) < 1e-9; });
       var step = niceStep(vmax - vmin, 4);
+      if (ints) step = Math.max(1, Math.round(step));
       function ticksFor(s) {
         var out = [], start = Math.ceil(vmin / s - 1e-9) * s;
         for (var v = start; v <= vmax + s * 1e-9 && out.length < 12; v += s) out.push(v);
         return out;
       }
-      var ticks = ticksFor(step);
-      while (ticks.length < 3 && step > 1e-9) { step = step / 2; ticks = ticksFor(step); }
+      var ticks = flat ? [vmin] : ticksFor(step);
+      while (!ints && ticks.length < 3 && step > 1e-9) { step = step / 2; ticks = ticksFor(step); }
       if (ticks.length > 6) ticks = ticks.filter(function (_, idx) { return idx % 2 === 0; });
       // 序列两端也标出来，避免最高/最低值没有刻度
       if (ticks.length && vmax - ticks[ticks.length - 1] > (vmax - vmin) * 0.06) ticks.push(vmax);
@@ -1193,7 +1197,8 @@
         '<circle class="nt-dot" cx="' + x(points[n - 1]).toFixed(1) + '" cy="' + y(points[n - 1].v).toFixed(1) + '" r="1.6"/>' +
         ylabels +
         '<text x="' + padL + '" y="' + (H - 3) + '">' + md(t0) + '</text>' +
-        '<text x="' + ((padL + plotR) / 2).toFixed(1) + '" y="' + (H - 3) + '" text-anchor="middle">' + md(t0 + (t1 - t0) / 2) + '</text>' +
+        (md(t0 + (t1 - t0) / 2) === md(t0) || md(t0 + (t1 - t0) / 2) === md(t1) ? '' :
+          '<text x="' + ((padL + plotR) / 2).toFixed(1) + '" y="' + (H - 3) + '" text-anchor="middle">' + md(t0 + (t1 - t0) / 2) + '</text>') +
         '<text x="' + (plotR + 4) + '" y="' + (H - 3) + '">' + md(t1) + '</text>' +
         '</svg>';
     }

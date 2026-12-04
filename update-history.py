@@ -110,11 +110,13 @@ def direct_values():
     except Exception as e:
         print("FAIL greasyfork:", type(e).__name__, e)
     try:
-        d = fetch("https://codeberg.org/api/v1/users/%s/repos?limit=50&page=1" % CODEBERG_USER)
+        d = fetch("https://codeberg.org/api/v1/users/%s/repos?limit=50&page=1" % CODEBERG_USER,
+                  {"User-Agent": "python-urllib/3.12"})   # Codeberg 对浏览器 UA 的 API 请求返回 403
         n, page = len(d), 1
         while len(d) == 50 and page < 10:
             page += 1
-            d = fetch("https://codeberg.org/api/v1/users/%s/repos?limit=50&page=%d" % (CODEBERG_USER, page))
+            d = fetch("https://codeberg.org/api/v1/users/%s/repos?limit=50&page=%d" % (CODEBERG_USER, page),
+                      {"User-Agent": "python-urllib/3.12"})
             n += len(d)
         out["codeberg_repos"] = n
     except Exception as e:
