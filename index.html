@@ -216,6 +216,7 @@
   .numtip .nt-line{fill:none;stroke:var(--accent);stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round}
   .numtip .nt-area{fill:rgba(18,63,77,.07)}
   .numtip .nt-rule{stroke:var(--rule);stroke-width:.6}
+  .numtip .nt-grid{stroke:var(--rule);stroke-width:.4;stroke-dasharray:2 3;opacity:.75}
   .numtip .nt-dot{fill:var(--accent)}
   .numtip text{font-family:var(--mono);font-size:7px;fill:var(--ink-3);letter-spacing:.04em}
 
@@ -1062,7 +1063,7 @@
       });
   })();
 
-  // 6) 数字悬浮：3 秒显示「上次更新时间」，10 秒再显示「时间趋势图」。
+  // 6) 数字悬浮：3 秒显示「上次更新时间」，5 秒再显示「时间趋势图」。
   //    live = 浏览器直连读取时刻；worker = /metrics 的 generated_at；snapshot = JSON 自带时间；
   //    没有记录的就是静态值/不可用。趋势图只画真有历史的数据：
   //    数据文件走 git 提交历史（profiles.json / web-stats.json / chrome-users.json / visitor-map.json），
@@ -1104,7 +1105,7 @@
     };
     var trendCache = {};       // file -> Promise<[{t, j}]>
     var customCache = {};      // id -> Promise<{points, label}>
-    var timer3 = null, timer10 = null, act = null;
+    var timer3 = null, timer5 = null, act = null;
 
     function pad(n) { return (n < 10 ? '0' : '') + n; }
     function fmt(t) {
@@ -1147,24 +1148,53 @@
       tip.innerHTML = '<div class="nt-meta">' + textFor(el) + '</div><div class="nt-meta">' + txt + '</div>';
       place(el);
     }
+    function niceStep(range, target) {
+      var raw = range / target;
+      var mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+      var norm = raw / mag;
+      return (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+    }
     function spark(points, label) {
-      var W = 260, H = 84, padL = 3, padR = 3, padT = 9, padB = 12;
+      var W = 260, H = 96, padL = 3, padT = 10, padB = 15, padR = 42;
+      var plotR = W - padR;
       var n = points.length, t0 = points[0].t, t1 = points[n - 1].t, vmin = Infinity, vmax = -Infinity;
       points.forEach(function (p) { if (p.v < vmin) vmin = p.v; if (p.v > vmax) vmax = p.v; });
       if (vmax === vmin) vmax = vmin + 1;
-      function x(p) { return t1 === t0 ? padL + (W - padL - padR) / 2 : padL + (p.t - t0) / (t1 - t0) * (W - padL - padR); }
+      function x(p) { return t1 === t0 ? padL + (plotR - padL) / 2 : padL + (p.t - t0) / (t1 - t0) * (plotR - padL); }
       function y(v) { return H - padB - (v - vmin) / (vmax - vmin) * (H - padT - padB); }
       var line = '', i;
       for (i = 0; i < n; i++) line += (i ? 'L' : 'M') + x(points[i]).toFixed(1) + ' ' + y(points[i].v).toFixed(1) + ' ';
       var area = line + 'L' + x(points[n - 1]).toFixed(1) + ' ' + (H - padB) + ' L' + x(points[0]).toFixed(1) + ' ' + (H - padB) + ' Z';
+      // 纵轴刻度：nice-number，目标 4 条（不够 3 条就减半步长），最多 6 条
+      var step = niceStep(vmax - vmin, 4);
+      function ticksFor(s) {
+        var out = [], start = Math.ceil(vmin / s - 1e-9) * s;
+        for (var v = start; v <= vmax + s * 1e-9 && out.length < 12; v += s) out.push(v);
+        return out;
+      }
+      var ticks = ticksFor(step);
+      while (ticks.length < 3 && step > 1e-9) { step = step / 2; ticks = ticksFor(step); }
+      if (ticks.length > 6) ticks = ticks.filter(function (_, idx) { return idx % 2 === 0; });
+      // 序列两端也标出来，避免最高/最低值没有刻度
+      if (ticks.length && vmax - ticks[ticks.length - 1] > (vmax - vmin) * 0.06) ticks.push(vmax);
+      if (ticks.length && ticks[0] - vmin > (vmax - vmin) * 0.06) ticks.unshift(vmin);
+      if (ticks.length > 7) ticks = ticks.filter(function (_, idx) { return idx % 2 === 0; });
+      var grid = '', ylabels = '';
+      ticks.forEach(function (v) {
+        var yy = y(v);
+        grid += '<line class="nt-grid" x1="' + padL + '" y1="' + yy.toFixed(1) + '" x2="' + plotR + '" y2="' + yy.toFixed(1) + '"/>';
+        ylabels += '<text x="' + (plotR + 4) + '" y="' + (yy + 2.4).toFixed(1) + '">' + Math.round(v).toLocaleString('en-US') + '</text>';
+      });
       return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Trend of ' + label + '">' +
+        grid +
         '<path class="nt-area" d="' + area + '"/>' +
         '<path class="nt-line" d="' + line.trim() + '"/>' +
-        '<line class="nt-rule" x1="' + padL + '" y1="' + (H - padB) + '" x2="' + (W - padR) + '" y2="' + (H - padB) + '"/>' +
+        '<line class="nt-rule" x1="' + padL + '" y1="' + (H - padB) + '" x2="' + plotR + '" y2="' + (H - padB) + '"/>' +
         '<circle class="nt-dot" cx="' + x(points[n - 1]).toFixed(1) + '" cy="' + y(points[n - 1].v).toFixed(1) + '" r="1.6"/>' +
-        '<text x="' + padL + '" y="' + (padT - 3) + '">max ' + Math.round(vmax).toLocaleString('en-US') + '</text>' +
+        ylabels +
         '<text x="' + padL + '" y="' + (H - 3) + '">' + md(t0) + '</text>' +
-        '<text x="' + (W - padR) + '" y="' + (H - 3) + '" text-anchor="end">' + md(t1) + '</text>' +
+        '<text x="' + ((padL + plotR) / 2).toFixed(1) + '" y="' + (H - 3) + '" text-anchor="middle">' + md(t0 + (t1 - t0) / 2) + '</text>' +
+        '<text x="' + (plotR + 4) + '" y="' + (H - 3) + '">' + md(t1) + '</text>' +
         '</svg>';
     }
     function pathValue(obj, path) {
@@ -1367,7 +1397,7 @@
     }
     function hide() {
       if (timer3) { clearTimeout(timer3); timer3 = null; }
-      if (timer10) { clearTimeout(timer10); timer10 = null; }
+      if (timer5) { clearTimeout(timer5); timer5 = null; }
       tip.hidden = true;
       tip.innerHTML = '';          // 清掉上次的内容，避免隐藏后仍残留旧图被误读
       act = null;
@@ -1390,8 +1420,8 @@
         timer3 = null;
         if (act !== el) return;
         base(el);
-        timer10 = setTimeout(function () {
-          timer10 = null;
+        timer5 = setTimeout(function () {
+          timer5 = null;
           if (act !== el) return;
           trendFor(el).then(function (tr) {
             if (act !== el) return;
@@ -1402,7 +1432,7 @@
           }).catch(function () {
             if (act === el) note(el, 'Trend unavailable.');
           });
-        }, 7000);
+        }, 2000);
       }, 3000);
     });
     document.addEventListener('mouseout', function (e) {

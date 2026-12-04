@@ -81,12 +81,13 @@
 ## 数字悬浮提示（桌面端）
 
 - **悬浮 3 秒**：浮层显示该数字的「上次更新时间」。来源分四类：`Live · read at …`（浏览器直连，值为本次读取时刻）、`Worker cache (10 min) · …`（Cloudflare Worker 的 `generated_at`）、`Snapshot · … · 文件名`（仓库 JSON 自带的 `generated_at` / `asof`；`chrome-users.json` 没有时间戳，显示 `no timestamp`）、`No update record · static or unavailable`（页面里写死的兜底值，或没有记录）。
-- **继续悬浮到 10 秒**：再画一张时间趋势图（SVG 折线 + 起止日期 + 左上是 `max` 值）。数据来源分三类，图注会写明：
+- **继续悬浮到 5 秒**：再画一张时间趋势图（SVG 折线 + 纵轴 4–7 条刻度网格 + 起止/中点日期）。数据来源分三类，图注会写明：
   1. **git 提交历史**：`profiles.json` / `web-stats.json` / `chrome-users.json` / `visitor-map.json` —— `api.github.com/repos/yhm138/resume/commits?path=<file>` 取最近 20 次提交，再逐个 SHA 读 raw 文件，连续相同值去重；博客总阅读（`m-blog`）由 csdn + juejin + cnblogs 三条历史按日期合并算出（缺一个分量就不出点）。
   2. **公开 API 的逐日/逐条记录**：npm 三个包用 npm downloads API 的逐日累计；Codewars 用 `code-challenges/completed` 的 `completedAt`。
   3. **按创建时间重建（图注写 `reconstructed`）**：GitHub 仓库数（每个仓库的 `created_at` 推累计）、Codeberg 仓库数（同上）、GreasyFork 脚本数（每个脚本的 `created_at`）、RosettaCode 任务页数（MediaWiki `usercontribs` 的 `timestamp` 推累计不同 ns0 页面）。
   仍然没有公开历史的：SE 声望/徽章（API 只有当前值，按站查历史要 100+ 次请求）、PyPI 下载（pypistats 没有 CORS 头）、GF 安装量（只有当天 `daily_installs`）、LeetCode / leetcode.com（无公开历史接口）、天池（只有 3 场比赛）、AoC（静态），这些显示 `No trend history recorded.`，不补假数据。
   口径差异：RosettaCode 用 contribs 重建出 464 个不同 ns0 页面，Worker 的「465 任务页」来自账号贡献页，差 1 个（页面改名/删除无法从 contribs 复原），图注写的是 `464 distinct ns0 pages`。
+- **图的画法**：纵轴不强制从 0 起，用序列 min→max 拉伸；刻度是 nice-number 的 4–7 条（十进制的 1/2/5 × 10^n，并把序列两端补成刻度），右侧标数值，底部标起止与中点日期；序列值全相同时按 min+1 处理避免除零。
 - **移动端**（`(hover: none)`）不创建浮层、不挂监听，功能自然不存在。
 - **覆盖范围**：带 `id` 的指标元素 + `.stat` / `.hl` 里的纯数字；正文普通文字里的数字不触发。
 - **图例**：左上角是序列最大值（前缀 `max`），底部是起止日期；下跌的指标不要把它读成最新值。
