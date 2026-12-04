@@ -1103,6 +1103,7 @@
       'vmap-countries': ['visitor-map.json', ['countries']]
     };
     var trendCache = {};       // file -> Promise<[{t, j}]>
+    var customCache = {};      // id -> Promise<{points, label}>
     var timer3 = null, timer10 = null, act = null;
 
     function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -1192,6 +1193,140 @@
       p.catch(function () { delete trendCache[file]; });
       return p;
     }
+    function parseTs(s) { var t = Date.parse(s); return isFinite(t) ? t : null; }
+    function cumSteps(items, label) {
+      var pts = [], c = 0;
+      items.slice().sort(function (a, b) { return a.t - b.t; }).forEach(function (it) {
+        if (it.t === null) return;
+        c += 1;
+        pts.push({ t: it.t, v: c });
+      });
+      return pts.length >= 2 ? { points: pts, label: label + ' · ' + pts.length + ' recorded' } : null;
+    }
+    function fetchJson(url, opts) {
+      return fetch(url, opts).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+    }
+    // GitHub 仓库数：用每个仓库的 created_at 重建累计曲线
+    function githubReposTrend() {
+      return fetchJson('https://api.github.com/users/' + GH_USER + '/repos?per_page=100&sort=created&direction=asc',
+                       { headers: { Accept: 'application/vnd.github+json' } })
+        .then(function (list) {
+          return cumSteps((list || []).map(function (r) { return { t: parseTs(r.created_at) }; }),
+                          'reconstructed · GitHub repo creation dates');
+        });
+    }
+    // Codeberg 仓库数：同上
+    function codebergReposTrend() {
+      return fetchJson('https://codeberg.org/api/v1/users/FlintUser/repos?limit=50&page=1',
+                       { headers: { Accept: 'application/json' } })
+        .then(function (list) {
+          return cumSteps((list || []).map(function (r) { return { t: parseTs(r.created_at) }; }),
+                          'reconstructed · Codeberg repo creation dates');
+        });
+    }
+    // GreasyFork 脚本数：用脚本 created_at 重建
+    function gfScriptsTrend() {
+      return fetchJson('https://api.greasyfork.org/en/users/' + GF_UID + '-138-aspen.json')
+        .then(function (d) {
+          return cumSteps(((d && d.scripts) || []).map(function (s) { return { t: parseTs(s.created_at) }; }),
+                          'reconstructed · GreasyFork script creation dates');
+        });
+    }
+    // Codewars：completedAt 是公开的，逐页取完（最多 3 页）
+    function codewarsTrend() {
+      var all = [], page = 0;
+      function step() {
+        return fetchJson('https://www.codewars.com/api/v1/users/aspen138/code-challenges/completed?page=' + page)
+          .then(function (d) {
+            all = all.concat(d.data || []);
+            page += 1;
+            if (page < Math.min(3, d.totalPages || 1)) return step();
+          });
+      }
+      return step().then(function () {
+        return cumSteps(all.map(function (c) { return { t: parseTs(c.completedAt) }; }),
+                        'Codewars completed katas · completedAt');
+      });
+    }
+    // RosettaCode：MediaWiki usercontribs（ns0）按时间推累计不同页面数
+    function rosettaTrend() {
+      var seen = {}, pts = [], cont = null, pages = 0;
+      function step() {
+        var url = 'https://rosettacode.org/w/api.php?action=query&list=usercontribs&ucuser=Aspen138' +
+                  '&uclimit=500&ucnamespace=0&ucprop=title|timestamp&format=json&origin=*';
+        if (cont) url += '&uccontinue=' + encodeURIComponent(cont);
+        return fetchJson(url).then(function (d) {
+          ((d.query && d.query.usercontribs) || []).forEach(function (it) {
+            if (seen[it.title]) return;
+            seen[it.title] = 1;
+            var t = parseTs(it.timestamp);
+            if (t !== null) pts.push({ t: t, v: 0 });
+          });
+          cont = (d.continue && d.continue.uccontinue) || null;
+          pages += 1;
+          if (cont && pages < 6) return step();
+        });
+      }
+      return step().then(function () {
+        pts.sort(function (a, b) { return a.t - b.t; });
+        for (var i = 0; i < pts.length; i++) pts[i].v = i + 1;
+        return pts.length >= 2
+          ? { points: pts, label: 'reconstructed · RosettaCode contribs · ' + pts.length + ' distinct ns0 pages' }
+          : null;
+      });
+    }
+    // 博客总阅读：csdn + juejin（profiles.json）+ cnblogs（web-stats.json）按日期合并
+    function blogTrend() {
+      return Promise.all([loadFileTrend('profiles.json'), loadFileTrend('web-stats.json')])
+        .then(function (res) {
+          function series(rows, path) {
+            var out = [], prev = null;
+            rows.forEach(function (row) {
+              var v = pathValue(row.j, path);
+              if (v === null || v === undefined || v === '') return;
+              v = Number(v);
+              if (!isFinite(v)) return;
+              if (prev !== null && v === prev) return;
+              out.push({ t: row.t, v: v });
+              prev = v;
+            });
+            return out;
+          }
+          function at(ser, t) {
+            var v = null;
+            for (var i = 0; i < ser.length; i++) {
+              if (ser[i].t <= t) v = ser[i].v; else break;
+            }
+            return v;
+          }
+          var csdn = series(res[0], ['csdn', 'visits']);
+          var jj = series(res[0], ['juejin', 'views']);
+          var cb = series(res[1], ['cnblogs_reads']);
+          var marks = {};
+          csdn.concat(jj, cb).forEach(function (p) { marks[p.t] = 1; });
+          var pts = [], prev = null;
+          Object.keys(marks).map(Number).sort(function (a, b) { return a - b; }).forEach(function (t) {
+            var a = at(csdn, t), b = at(jj, t), c = at(cb, t);
+            if (a === null || b === null || c === null) return;
+            var v = a + b + c;
+            if (prev !== null && v === prev) return;
+            pts.push({ t: t, v: v });
+            prev = v;
+          });
+          return pts.length >= 2
+            ? { points: pts, label: 'computed · csdn + juejin + cnblogs git history' }
+            : null;
+        });
+    }
+    var CUSTOM = {
+      'm-repos': githubReposTrend,
+      'cbg-repos': codebergReposTrend,
+      'gf-scripts': gfScriptsTrend,
+      'cw-katas': codewarsTrend,
+      'm-rosetta': rosettaTrend,
+      'ros-tasks': rosettaTrend,
+      'm-blog': blogTrend
+    };
     function trendFor(el) {
       var id = el.id;
       if (id && NPM_SERIES[id] && NPM_SERIES[id].length > 1) {
@@ -1201,6 +1336,13 @@
           pts.push({ t: Date.parse(d.day + 'T00:00:00Z'), v: cum });
         });
         return Promise.resolve({ points: pts, label: 'npm downloads API · cumulative' });
+      }
+      if (id && CUSTOM[id]) {
+        if (!customCache[id]) {
+          customCache[id] = CUSTOM[id]();
+          customCache[id].catch(function () { delete customCache[id]; });
+        }
+        return customCache[id];
       }
       var spec = id && TREND_FILES[id];
       if (!spec) return Promise.resolve(null);
