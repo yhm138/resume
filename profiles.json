@@ -1,6 +1,8 @@
 {
-  "generated_at": "2026-12-05T01:40:32Z",
-  "stale": [],
+  "generated_at": "2026-12-06T01:40:31Z",
+  "stale": [
+    "csdn"
+  ],
   "oeis": {
     "sequences": 3,
     "revisions": 8
@@ -46,7 +48,7 @@
   },
   "juejin": {
     "posts": 8,
-    "views": 3380,
+    "views": 3385,
     "diggs": 0,
     "followers": 2,
     "power": 97
@@ -70,6 +72,6 @@
   },
   "scriptcat": {
     "scripts": 6,
-    "installs": 2929
+    "installs": 2940
   }
 }
