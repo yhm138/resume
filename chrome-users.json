@@ -1,19 +1,15 @@
 {
-  "total": 482,
-  "items": 3,
+  "total": 313,
+  "items": 2,
   "listed": 6,
   "per_extension": [
     {
-      "id": "boebkheclhddjhdgligonfkneafgjcjd",
-      "users": 226
+      "id": "ffdmfndahgihbfinbicpelddhikphgma",
+      "users": 100
     },
     {
       "id": "ffdeppmjhjegdeeklmaegggafilphkoc",
       "users": 213
-    },
-    {
-      "id": "keggdnnfiiikofjdkbaehpgboikfeaji",
-      "users": 43
     }
   ]
 }
