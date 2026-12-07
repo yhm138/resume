@@ -572,6 +572,7 @@
   var R_WORKER = 3, R_SNAPSHOT = 2;
   // 数字的「上次更新时间」：setFrom 时记下当前数据源与时间，悬浮 3 秒后由 .numtip 显示。
   var UPD = {};          // id -> { kind: 'live' | 'worker' | 'snapshot', t: ms|null, label: string }
+  var CHROME_NOTE = '';  // chrome-users.json 里有扩展沿用上次值时，写进悬浮浮层和图注
   var NPM_SERIES = {};   // npm-dl id -> 逐日 [{day, downloads}]，趋势图用
   var CUR = null;
   function setSrc(kind, t, label) { CUR = { kind: kind, t: t, label: label || '' }; }
@@ -835,10 +836,10 @@
         setFrom('m-chrome', fmt(c.total), R_WORKER);
         setFrom('chrome-body', fmt(c.total), R_WORKER);
         var el = document.getElementById('m-chrome');
-        if (el && c.asof) {
-          el.title = 'as of ' + c.asof +
-                     (c.stale && c.stale.length ? ' · ' + c.stale.length + ' extension kept its last known value' : '');
-        }
+        if (el && c.asof) el.title = 'as of ' + c.asof;
+        CHROME_NOTE = (c.stale && c.stale.length)
+          ? c.stale.length + ' extension' + (c.stale.length > 1 ? 's' : '') + ' kept its last known value'
+          : '';
       }
     })
     .catch(function () { /* 静态 671 兜底 */ });
@@ -1122,11 +1123,14 @@
     }
     function textFor(el) {
       var m = el.id ? UPD[el.id] : null;
-      if (!m) return 'No update record · static or unavailable';
-      if (m.kind === 'live') return 'Live · read at ' + fmt(m.t) + (m.label ? ' · ' + m.label : '');
-      if (m.kind === 'worker') return 'Worker cache (10 min) · ' + (m.t ? fmt(m.t) : 'no timestamp');
-      if (m.t) return 'Snapshot · ' + fmt(m.t) + (m.label ? ' · ' + m.label : '');
-      return 'Snapshot · ' + (m.label || 'no timestamp');
+      var txt;
+      if (!m) txt = 'No update record · static or unavailable';
+      else if (m.kind === 'live') txt = 'Live · read at ' + fmt(m.t) + (m.label ? ' · ' + m.label : '');
+      else if (m.kind === 'worker') txt = 'Worker cache (10 min) · ' + (m.t ? fmt(m.t) : 'no timestamp');
+      else if (m.t) txt = 'Snapshot · ' + fmt(m.t) + (m.label ? ' · ' + m.label : '');
+      else txt = 'Snapshot · ' + (m.label || 'no timestamp');
+      if (CHROME_NOTE && (el.id === 'm-chrome' || el.id === 'chrome-body')) txt += ' · ' + CHROME_NOTE;
+      return txt;
     }
     function place(el) {
       var r = el.getBoundingClientRect();
@@ -1414,8 +1418,15 @@
     }
     function trendFor(el) {
       var id = el.id;
-      if (SE_IDS[id]) return seTrend(id).then(function (tr) { return tr || dailyOrFallback(id); });
-      return dailyOrFallback(id);
+      var p = SE_IDS[id] ? seTrend(id).then(function (tr) { return tr || dailyOrFallback(id); })
+                         : dailyOrFallback(id);
+      return p.then(function (tr) {
+        if (tr && CHROME_NOTE && (id === 'm-chrome' || id === 'chrome-body') &&
+            tr.label.indexOf(CHROME_NOTE) < 0) {
+          tr.label += ' · ' + CHROME_NOTE;
+        }
+        return tr;
+      });
     }
     var SE_IDS = { 'm-se': 1, 'se-total': 1 };
     var seHistoryCache = null;
