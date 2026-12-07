@@ -835,8 +835,6 @@
         // 数据条与正文的 Chrome 数字只能来自这一个文件
         setFrom('m-chrome', fmt(c.total), R_WORKER);
         setFrom('chrome-body', fmt(c.total), R_WORKER);
-        var el = document.getElementById('m-chrome');
-        if (el && c.asof) el.title = 'as of ' + c.asof;
         CHROME_NOTE = (c.stale && c.stale.length)
           ? c.stale.length + ' extension' + (c.stale.length > 1 ? 's' : '') + ' kept its last known value'
           : '';
