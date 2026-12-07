@@ -54,7 +54,7 @@
 | 博客阅读量（222k = 博客园 + CSDN + 掘金） | Worker + 本机 `profiles.json` | 10 分钟 / 每天 |
 | 知乎回答 / 赞同 / 收藏 / 感谢（164 / 947 / 1,850 / 619） | 本机计划任务 A 与 B 都会跑 `update-web-stats.py` → `web-stats.json` | 每天（开机则更新；值不变不提交） |
 | 博客园文章数（139） | 本机计划任务 A 与 B 都会跑 `update-web-stats.py` → `web-stats.json` | 每天（开机则更新；值不变不提交） |
-| Chrome 扩展用户（663 / 6 个） | 本机计划任务 A → `chrome-users.json` | 每天（开机则更新；内容不变不提交） |
+| Chrome 扩展用户（595 / 6 个） | 本机计划任务 A → `chrome-users.json` | 每天（开机则更新；内容不变不提交） |
 | HackerRank 认证（11 张 / 2 枚徽章） | 本机计划任务 → `profiles.json` | 每天（开机则更新） |
 | Codeforces（127 题 / 峰值 1,485） | 本机计划任务 → `profiles.json` | 每天（开机则更新） |
 | 牛客（490 已通过 / 613 已挑战） | 本机计划任务 → `profiles.json` | 每天（开机则更新） |
@@ -103,7 +103,7 @@
   - v3 修的东西：GreasyFork 改用规范地址（旧地址 301 且跳转后丢 CORS）；Bilibili / 抖音 / LeetCode 加浏览器 UA + referer（旧的 `resume-metrics` UA 被拒，这正是那几个字段从返回里消失的原因）；Bilibili 增加 `x/relation/stat` 兜底；Stack Exchange 改为「账号页抓取为主、API `/associated` 兜底」；知乎从 Worker 移除（所有机房 IP 都 403，只能本机跑）。
   - 口径差异：账号页抓到 118 站 / 24,701；SE API `associated` 是 117 站 / 24,600。两个都算对，只是站点集合不同，页面按抓到的那个数显示。
   - RosettaCode 会间歇性被 Cloudflare challenge：主通道（账号页）挂掉时 Worker 会退到 MediaWiki `usercontribs` 兜底，但那条只返回 204 条贡献行、口径和 465 个任务页不同，页面只在 `sources.rosetta == "primary"` 时采用，否则保留 465 / 43；两条都失败也一样落到静态值。
-- **本机任务 A**（`\resume chrome users`，每天 09:30，`C:\Users\Yangh\resume-metrics\run.cmd`）：`update-chrome-users.py` + `update-web-stats.py`，通过 `gh` 直接提交；跑的是拒绝机房 IP 的源（Chrome Web Store、知乎）。任务 B 也会跑一次 `update-web-stats.py`（见下），两边都跑是刻意的冗余：`web-stats.json` 值没变就不提交，不会有重复提交；`chrome-users.json` 内容没变同样不提交；发布撞车（别人刚写过）会重试一次。wrapper 先探测 `127.0.0.1:7897`（Clash 混合端口），通了就显式设 `HTTP(S)_PROXY`（大小写都设）并把状态写进日志第一行（`proxy http://127.0.0.1:7897` 或 `not reachable, running direct`）；两个脚本的退出码都会进日志并向上传，任务计划里的 Last Result 非 0 就是失败。
+- **本机任务 A**（`\resume chrome users`，每天 09:30，`C:\Users\Yangh\resume-metrics\run.cmd`）：`update-chrome-users.py` + `update-web-stats.py`，通过 `gh` 直接提交；跑的是拒绝机房 IP 的源（Chrome Web Store、知乎）。商店详情页会随机返回缺少 users 徽章的变体，`update-chrome-users.py` 用多套正则 + 每个扩展重试 3 次，仍抓不到的沿用上次发布值（写进 `stale`），**绝不用部分结果覆盖总数**；全部 6 个都有值才发布。任务 B 也会跑一次 `update-web-stats.py`（见下），两边都跑是刻意的冗余：`web-stats.json` 值没变就不提交，不会有重复提交；`chrome-users.json` 内容没变同样不提交；发布撞车（别人刚写过）会重试一次。wrapper 先探测 `127.0.0.1:7897`（Clash 混合端口），通了就显式设 `HTTP(S)_PROXY`（大小写都设）并把状态写进日志第一行（`proxy http://127.0.0.1:7897` 或 `not reachable, running direct`）；两个脚本的退出码都会进日志并向上传，任务计划里的 Last Result 非 0 就是失败。
 - **本机任务 B**（`\resume profile stats`，每天 09:40）：仓库根目录 `python update-profiles.py`，跑完再用同一个 Python 跑 `C:\Users\Yangh\resume-metrics\update-web-stats.py`（知乎 + 博客园 → `web-stats.json`），再跑 `update-history.py` 追加 `metrics-history.json`；三个脚本的退出码都会写进日志并向上传递，任一失败任务结果就是失败；wrapper 同样先探测 `127.0.0.1:7897` 再决定是否显式设代理。`update-profiles.py` 每次先 `git fetch` + `git rebase origin/main` 再动手——任务 A 用 gh API 直接写主分支，不同步就 push 会被 `fetch first` 拒掉（2026-11 因此静默失败两周）；push 失败重试 3 次、每次重试前再同步一次；只要本地还有没推的提交，即使本次数字没变也会补推；访客地图每次都重算，但计数没变就不重写（`generated_at` 单独变不值得一次提交）；某个源返回全 null（反爬页、页面改版）按失败处理、保留上一次的值，部分字段为 null 时也只补非空字段；失败会打印 `ERROR:` 并以非零码退出，完整日志在 `%LOCALAPPDATA%\resume-profile-task.log`。跑的是无 CORS 的源（OEIS、Observable、Code360、CSDN、掘金、Gitee、牛客、Codeforces、HackerRank、Bluesky、Mastodon、ScriptCat）。
 - **本机任务 C**（`\resume se reputation`，**每周一 10:10**，`D:\yhm138Project\resume-se-reputation.cmd`）：`python update-se-reputation.py` 重建 `se-reputation.json`（117 个分站的 reputation-history，约 130 次 API 请求；匿名配额 300/天，所以放周任务而不是日任务）。任一分站抓取失败或最后一点对不上当前声望之和就**不写文件、退出非 0**，等下周一重试；日志在 `%LOCALAPPDATA%\resume-se-reputation.log`，第一行同样记录 7897 代理状态。每天新增的声望由任务 B 的 `metrics-history.json` 快照续上。
 - **访客信息**：城市/国家靠 ipinfo.io（失败退回 api.country.is，只到国家），PV/UV 靠 vercount.one 的脚本（写一个 1 年期 cookie 用来判首次 UV，本地 localStorage 缓存上次值）。这两项都会把访客 IP 发给第三方；页面本身不写 cookie。两者都失败时显示 `—`，不影响其它数字。
@@ -123,7 +123,7 @@
 | `metrics.json` | Worker 不可达时的快照兜底 |
 | `metrics.py` | 重新生成 `metrics.json`（Chrome 段需要 Playwright） |
 | `chrome-ids.json` | 6 个扩展的商店 ID，Worker 读它 |
-| `chrome-users.json` | 扩展用户合计与逐项明细 |
+| `chrome-users.json` | 扩展用户合计与逐项明细；`asof` 是发布时间，`stale` 列出这次没抓到、沿用上次值的扩展 ID（商店页面会随机返回缺少 users 徽章的变体） |
 | `web-stats.json` | 知乎四个计数 + 博客园阅读 / 文章数 |
 | `profiles.json` | 12 个平台的计数器（见上表「每天」部分） |
 | `visitor-map.json` | 各国家访客数（abacus 计数器聚合，每日快照；计数不变不重写） |
@@ -170,6 +170,7 @@ npm 周下载快照（写表时的记录；页面现在展示动态累计值，�
 - **刷新平台计数器 / 访客地图**（任务 B，每天 09:40，日志 `%LOCALAPPDATA%\resume-profile-task.log`）：仓库根目录 `python update-profiles.py`；单独重算访客地图要跑完整的 64 个国家 GET，约 30 秒。
 - **代理（7897）**：两个 wrapper 都写死探测 `127.0.0.1:7897`；换端口就同时改两个 `.cmd` 里的 `PROXY` 和探测端口。用户级环境变量 `HTTP_PROXY` / `HTTPS_PROXY`（含小写）与 git 全局 `http.proxy` / `https.proxy` 目前也是这个地址，任务以当前用户运行会继承；wrapper 显式设置只是防止环境变量被清掉。7897 不通时日志会写 `not reachable, running direct`，此时 GitHub 相关步骤可能失败，日志会显式报错。
 - **新增或下线 Chrome 扩展**：改 `chrome-ids.json` 的 `ids` 数组，Worker 下次请求生效；下线扩展的详情页 404 会被跳过。
+- **Chrome 用户数突然变小**：先看 `chrome-users.json` 的 `items` 是否仍等于 `listed`；若脚本报“not parsed and no previous value”说明既没抓到也没有历史值可沿用，它会拒绝发布（退出非 0），等下一次任务 A 重试即可。
 - **部署**：改 `index.html` → commit + push 到 `main`，Pages 自动构建。验证必须带 cache buster（`?v=<时间戳>`），否则约 10 分钟边缘缓存会让你看到旧页面；实测 75 秒时可能仍是旧版，轮询到出现预期内容为止。
 
 ## 已知死路
