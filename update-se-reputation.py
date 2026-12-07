@@ -102,6 +102,8 @@ def monthly_points(site_pts, start_ts, now_ts):
         else:
             month_end = datetime(y, m + 1, 1, tzinfo=timezone.utc)
         ts = int(month_end.timestamp()) - 1
+        if ts > now_ts:            # 当前月还没结束：用“今天”作为最后一个点，别写未来日期
+            ts = now_ts
         total = 0
         for pts in site_pts:
             last = 0
@@ -132,7 +134,9 @@ def main():
         if i % 15 == 0:
             print("fetched %d/%d sites, %d events so far" % (i, len(sites), events_total))
     if failed:
-        print("warning: %d sites failed: %s" % (len(failed), ", ".join(failed[:5])))
+        print("ERROR: %d sites failed (%s); aborting without writing (weekly task will retry)"
+              % (len(failed), ", ".join(failed[:5])))
+        return 2
     first_ts = min(pts[0][0] for pts in site_pts if pts)
     points = monthly_points(site_pts, first_ts, now)
     total = sum(s["rep"] for s in sites)
@@ -144,6 +148,18 @@ def main():
         "points": [[datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d"), v]
                    for ts, v in points if v > 0],
     }
+    if not payload["points"] or payload["points"][-1][1] != total:
+        print("ERROR: last point %s != sum of current reputations %d; aborting"
+              % (payload["points"][-1] if payload["points"] else None, total))
+        return 3
+    try:
+        with open(OUT, encoding="utf-8") as f:
+            prev = json.load(f)
+    except Exception:
+        prev = {}
+    if prev.get("points") == payload["points"] and prev.get("total") == total:
+        print("se reputation unchanged (%d points, total %d)" % (len(payload["points"]), total))
+        return publish()
     tmp = OUT + ".tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as f:
         json.dump(payload, f, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
