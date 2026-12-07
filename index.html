@@ -1163,6 +1163,14 @@
       if (flat) vmax = vmin + 1;   // 只用于避免除零；画的时候放在中间，刻度只标 vmin
       function x(p) { return t1 === t0 ? padL + (plotR - padL) / 2 : padL + (p.t - t0) / (t1 - t0) * (plotR - padL); }
       function y(v) { return flat ? padT + (H - padT - padB) / 2 : H - padB - (v - vmin) / (vmax - vmin) * (H - padT - padB); }
+      var spanDays = (t1 - t0) / 86400000;
+      function xlab(t) {
+        if (spanDays > 300) {
+          var d = new Date(t + 8 * 3600 * 1000);
+          return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1);
+        }
+        return md(t);
+      }
       var line = '', i;
       for (i = 0; i < n; i++) line += (i ? 'L' : 'M') + x(points[i]).toFixed(1) + ' ' + y(points[i].v).toFixed(1) + ' ';
       var area = line + 'L' + x(points[n - 1]).toFixed(1) + ' ' + (H - padB) + ' L' + x(points[0]).toFixed(1) + ' ' + (H - padB) + ' Z';
@@ -1196,10 +1204,10 @@
         '<line class="nt-rule" x1="' + padL + '" y1="' + (H - padB) + '" x2="' + plotR + '" y2="' + (H - padB) + '"/>' +
         '<circle class="nt-dot" cx="' + x(points[n - 1]).toFixed(1) + '" cy="' + y(points[n - 1].v).toFixed(1) + '" r="1.6"/>' +
         ylabels +
-        '<text x="' + padL + '" y="' + (H - 3) + '">' + md(t0) + '</text>' +
-        (md(t0 + (t1 - t0) / 2) === md(t0) || md(t0 + (t1 - t0) / 2) === md(t1) ? '' :
-          '<text x="' + ((padL + plotR) / 2).toFixed(1) + '" y="' + (H - 3) + '" text-anchor="middle">' + md(t0 + (t1 - t0) / 2) + '</text>') +
-        '<text x="' + (plotR + 4) + '" y="' + (H - 3) + '">' + md(t1) + '</text>' +
+        '<text x="' + padL + '" y="' + (H - 3) + '">' + xlab(t0) + '</text>' +
+        (xlab(t0 + (t1 - t0) / 2) === xlab(t0) || xlab(t0 + (t1 - t0) / 2) === xlab(t1) ? '' :
+          '<text x="' + ((padL + plotR) / 2).toFixed(1) + '" y="' + (H - 3) + '" text-anchor="middle">' + xlab(t0 + (t1 - t0) / 2) + '</text>') +
+        '<text x="' + (plotR + 4) + '" y="' + (H - 3) + '">' + xlab(t1) + '</text>' +
         '</svg>';
     }
     function pathValue(obj, path) {
@@ -1403,6 +1411,43 @@
     }
     function trendFor(el) {
       var id = el.id;
+      if (SE_IDS[id]) return seTrend(id).then(function (tr) { return tr || dailyOrFallback(id); });
+      return dailyOrFallback(id);
+    }
+    var SE_IDS = { 'm-se': 1, 'se-total': 1 };
+    var seHistoryCache = null;
+    function loadSeHistory() {
+      if (!seHistoryCache) {
+        seHistoryCache = fetchJson('https://raw.githubusercontent.com/' + REPO + '/main/se-reputation.json?t=' + Date.now())
+          .then(function (d) { return (d && d.points) || []; });
+        seHistoryCache.catch(function () { seHistoryCache = null; });
+      }
+      return seHistoryCache;
+    }
+    // SE 声望：117 个分站的 reputation-history 重建曲线；最后一天用每日快照里页面展示的数值覆盖，
+    // 之后的新快照继续追加，这样图的终点和页面上那个数一致。
+    function seTrend(id) {
+      if (!SE_IDS[id]) return Promise.resolve(null);
+      return loadSeHistory().then(function (raw) {
+        var pts = [];
+        raw.forEach(function (p) {
+          var t = Date.parse(p[0] + 'T00:00:00Z'), v = Number(p[1]);
+          if (isFinite(t) && isFinite(v)) pts.push({ t: t, v: v });
+        });
+        if (pts.length < 2) return null;
+        return loadHistory().then(function (series) {
+          var last = pts[pts.length - 1].t;
+          (series['stackexchange_rep'] || []).forEach(function (p) {
+            var t = Date.parse(p[0] + 'T00:00:00Z'), v = Number(p[1]);
+            if (!isFinite(t) || !isFinite(v) || t < last) return;
+            if (t === last) { pts[pts.length - 1].v = v; }
+            else if (t > last) { pts.push({ t: t, v: v }); last = t; }
+          });
+          return { points: pts, label: 'reconstructed · SE reputation history · 117 sites' };
+        });
+      });
+    }
+    function dailyOrFallback(id) {
       return historyTrend(id).then(function (tr) {
         return tr || fallbackTrend(id);
       });

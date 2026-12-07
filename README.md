@@ -82,10 +82,11 @@
 
 - **悬浮 3 秒**：浮层显示该数字的「上次更新时间」。来源分四类：`Live · read at …`（浏览器直连，值为本次读取时刻）、`Worker cache (10 min) · …`（Cloudflare Worker 的 `generated_at`）、`Snapshot · … · 文件名`（仓库 JSON 自带的 `generated_at` / `asof`；`chrome-users.json` 没有时间戳，显示 `no timestamp`）、`No update record · static or unavailable`（页面里写死的兜底值，或没有记录）。
 - **继续悬浮到 5 秒**：再画一张时间趋势图（SVG 折线 + 纵轴 4–7 条刻度网格 + 起止/中点日期）。数据来源分三类，图注会写明：
-  1. **每日快照（真实观测，优先）**：`metrics-history.json` —— 任务 B 每天 09:40 抓一次，覆盖 SE 声望/分站/徽章、PyPI 下载、LeetCode、Codewars、GF 安装量/脚本/好评、GitHub 仓库数、Codeberg 仓库数、天池场次、RosettaCode（仅主通道）；文件里每个指标是 `[["YYYY-MM-DD", 值], …]`，页面对每个指标取最近 400 天里 ≥2 天的点画图，图注为 `daily snapshots · metrics-history.json · N days`。
-  2. **git 提交历史**：`profiles.json` / `web-stats.json` / `chrome-users.json` / `visitor-map.json` —— `api.github.com/repos/yhm138/resume/commits?path=<file>` 取最近 20 次提交，再逐个 SHA 读 raw 文件，连续相同值去重；博客总阅读（`m-blog`）由 csdn + juejin + cnblogs 三条历史按日期合并算出（缺一个分量就不出点）。
-  3. **公开 API 的逐日/逐条记录**：npm 三个包用 npm downloads API 的逐日累计；Codewars 用 `code-challenges/completed` 的 `completedAt`。
-  4. **按创建时间重建（图注写 `reconstructed`）**：GitHub 仓库数（每个仓库的 `created_at` 推累计）、Codeberg 仓库数（同上）、GreasyFork 脚本数（每个脚本的 `created_at`）、RosettaCode 任务页数（MediaWiki `usercontribs` 的 `timestamp` 推累计不同 ns0 页面）。
+  1. **SE 声望专项（`m-se` / `se-total`）**：`se-reputation.json` —— 117 个分站的 `users/{id}/reputation-history` 全量事件，按站锚定到当前声望后按月累加；最后一天用 `metrics-history.json` 里的 `stackexchange_rep` 覆盖，之后的新快照继续追加。图注 `reconstructed · SE reputation history · 117 sites`。API 事件求和与网络档案页抓到的数会差约 0.4%（24,633 vs 24,734），两边都记录了。
+  2. **每日快照（真实观测，优先）**：`metrics-history.json` —— 任务 B 每天 09:40 抓一次，覆盖 SE 声望/分站/徽章、PyPI 下载、LeetCode、Codewars、GF 安装量/脚本/好评、GitHub 仓库数、Codeberg 仓库数、天池场次、RosettaCode（仅主通道）；文件里每个指标是 `[["YYYY-MM-DD", 值], …]`，页面对每个指标取最近 400 天里 ≥2 天的点画图，图注为 `daily snapshots · metrics-history.json · N days`。
+  3. **git 提交历史**：`profiles.json` / `web-stats.json` / `chrome-users.json` / `visitor-map.json` —— `api.github.com/repos/yhm138/resume/commits?path=<file>` 取最近 20 次提交，再逐个 SHA 读 raw 文件，连续相同值去重；博客总阅读（`m-blog`）由 csdn + juejin + cnblogs 三条历史按日期合并算出（缺一个分量就不出点）。
+  4. **公开 API 的逐日/逐条记录**：npm 三个包用 npm downloads API 的逐日累计；Codewars 用 `code-challenges/completed` 的 `completedAt`。
+  5. **按创建时间重建（图注写 `reconstructed`）**：GitHub 仓库数（每个仓库的 `created_at` 推累计）、Codeberg 仓库数（同上）、GreasyFork 脚本数（每个脚本的 `created_at`）、RosettaCode 任务页数（MediaWiki `usercontribs` 的 `timestamp` 推累计不同 ns0 页面）。
   每日快照上线前这些指标确实没有历史（SE 声望/徽章、PyPI、LeetCode、GF 安装量、天池等只能拿到当前值）；现在从 2026-12-04 起由 `metrics-history.json` 逐日累积，**不足 2 天的指标先显示 `No trend history recorded.`**，等第二天起自动出图。AoC 是静态值，永远不画。
   口径差异：RosettaCode 用 contribs 重建出 464 个不同 ns0 页面，Worker 的「465 任务页」来自账号贡献页，差 1 个（页面改名/删除无法从 contribs 复原），图注写的是 `464 distinct ns0 pages`。
 - **图的画法**：纵轴不强制从 0 起，用序列 min→max 拉伸；刻度是 nice-number 的 4–7 条（十进制的 1/2/5 × 10^n，并把序列两端补成刻度），右侧标数值，底部标起止与中点日期；序列值全相同时按 min+1 处理避免除零。
@@ -128,6 +129,8 @@
 | `update-profiles.py` | 采集 `profiles.json` + `visitor-map.json`，先 fetch+rebase 再 commit + push（失败重试、非零退出） |
 | `metrics-history.json` | 每日快照：没有公开历史的指标（SE 声望/徽章、PyPI、LeetCode、Codewars、GF 安装量、GitHub/Codeberg 仓库数、天池）逐日一行，页面趋势图直接读它，保留最近 400 天 |
 | `update-history.py` | 任务 B 的第三步：抓 Worker + 各直连接口，追加当天快照；同一天重复跑只更新值，不会多提交 |
+| `se-reputation.json` | SE 117 个分站的 reputation-history 重建出的网络总声望曲线（按月，2,228 条事件），`update-se-reputation.py` 生成 |
+| `update-se-reputation.py` | 手动/偶尔跑：~130 次 SE API 请求（匿名配额 300/天），按站抓全部 reputation-history，锚定到当前声望后合成月曲线 |
 | `worker.js` | Cloudflare Worker 源码（改完手动粘到控制台部署；仓库这份是源，不是部署产物） |
 
 ## 项目条目（页面 05 节）
@@ -160,6 +163,7 @@ npm 周下载快照（写表时的记录；页面现在展示动态累计值，�
 
 - **刷新快照**：`python metrics.py && git add metrics.json && git commit -m "chore: refresh metrics" && git push`
 - **重置/缩短趋势历史**：`metrics-history.json` 每个序列最多 400 天（`update-history.py` 的 `MAX_DAYS`）；想清空就删掉该文件里对应序列（或整个文件）再等下一次任务 B 重新从当天开始记。
+- **刷新 SE 声望曲线**：`python update-se-reputation.py`（~130 次 API 请求，匿名配额 300/天，不要连跑两次；有 API key 可加 `key=` 提到 10,000/天）。它只重建 `se-reputation.json`，不影响每日快照。
 - **改 Worker**：编辑仓库里的 `worker.js` → 复制粘贴到 Cloudflare 控制台 → 部署；然后开 `https://autumn-thunder-2ee6.aspen1382020.workers.dev/` 看每个源是 `primary` / `fallback` / `unavailable`，再开 `?nocache=1` 确认新值。
 - **刷新 Chrome / 知乎 / 博客园**（任务 A，每天 09:30，日志 `C:\Users\Yangh\resume-metrics\run.log`）：手动跑 `python C:\Users\Yangh\resume-metrics\update-chrome-users.py` 或 `... \update-web-stats.py`（都幂等：值没变就打印 `unchanged, not publishing` 并以 0 退出）。
 - **刷新平台计数器 / 访客地图**（任务 B，每天 09:40，日志 `%LOCALAPPDATA%\resume-profile-task.log`）：仓库根目录 `python update-profiles.py`；单独重算访客地图要跑完整的 64 个国家 GET，约 30 秒。
