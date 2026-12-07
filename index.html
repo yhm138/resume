@@ -835,7 +835,10 @@
         setFrom('m-chrome', fmt(c.total), R_WORKER);
         setFrom('chrome-body', fmt(c.total), R_WORKER);
         var el = document.getElementById('m-chrome');
-        if (el && c.asof) el.title = 'as of ' + c.asof;
+        if (el && c.asof) {
+          el.title = 'as of ' + c.asof +
+                     (c.stale && c.stale.length ? ' · ' + c.stale.length + ' extension kept its last known value' : '');
+        }
       }
     })
     .catch(function () { /* 静态 671 兜底 */ });
