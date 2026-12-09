@@ -93,6 +93,7 @@
 - **移动端**（`(hover: none)`）不创建浮层、不挂监听，功能自然不存在。
 - **覆盖范围**：带 `id` 的指标元素 + `.stat` / `.hl` 里的纯数字；正文普通文字里的数字不触发。
 - **图例**：纵轴刻度含序列两端值（4–7 条，右侧标数值），底部是起止与中点日期；纵轴按 min→max 拉伸，不表示绝对 0 起点。
+- **npm 数字的兜底**：浏览器连不上 `api.npmjs.org` 时（某些网络/代理下会发生），三个 DSH 插件的下载量改用 `metrics-history.json` 里对应的每日累计值（`npm_downloads_*`），3 秒浮层显示 `Snapshot · … · metrics-history.json · npm API unreachable`；趋势图也退到每日快照（≥2 天后可见）。
 - **Chrome 数字的补充说明**：`chrome-users.json` 的 `stale` 非空时，3 秒浮层和图注会追加 `N extension(s) kept its last known value`（`m-chrome` / `chrome-body`）；`m-chrome` 不设原生 `title`（`as of` 时间看 3 秒浮层里的 Snapshot 时间），避免原生提示盖住自定义浮层。
 - **口径**：npm downloads API 的逐日数据通常滞后一天，趋势图最后一天可能比 `read at` 少一天。
 - **成本**：首次悬浮某个数据文件会发 1 次 commits 请求 + 每个提交 1 次 raw 请求（≤20）；重建类趋势各 1 次请求（GitHub repos / Codeberg repos / GreasyFork / Codewars），RosettaCode 需要 1–3 次分页；之后都走内存缓存。匿名 GitHub API 限额 60 次/小时/IP，超限时趋势图显示 `Trend unavailable.`。

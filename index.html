@@ -574,6 +574,23 @@
   var UPD = {};          // id -> { kind: 'live' | 'worker' | 'snapshot', t: ms|null, label: string }
   var CHROME_NOTE = '';  // chrome-users.json 里有扩展沿用上次值时，写进悬浮浮层和图注
   var NPM_SERIES = {};   // npm-dl id -> 逐日 [{day, downloads}]，趋势图用
+  var REPO = 'yhm138/resume';
+  // 每日快照的加载器放在主作用域：npm 加载器和工具提示都要用
+  var NPM_HISTORY_KEYS = {
+    'npm-dl': 'npm_downloads_image_rescue', 'npm-dl-btw': 'npm_downloads_btw',
+    'npm-dl-pin': 'npm_downloads_pin'
+  };
+  var historyCache = null;
+  function loadHistory() {
+    if (!historyCache) {
+      historyCache = fetch('https://raw.githubusercontent.com/' + REPO + '/main/metrics-history.json?t=' + Date.now(),
+                           { headers: { Accept: 'application/json' } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (h) { return (h && h.series) || {}; });
+      historyCache.catch(function () { historyCache = null; });
+    }
+    return historyCache;
+  }
   var CUR = null;
   function setSrc(kind, t, label) { CUR = { kind: kind, t: t, label: label || '' }; }
   function setFrom(id, text, rank) {
@@ -798,7 +815,21 @@
           var total = list.reduce(function (s, d) { return s + (Number(d.downloads) || 0); }, 0);
           if (total > 0) setFrom(cfg[0], num(total), R_WORKER);
         })
-        .catch(function () { /* 静态值兜底 */ });
+        .catch(function () {
+          // 浏览器可能连不上 api.npmjs.org：用每日快照里的累计值兜底，并在悬浮浮层说明原因
+          var key = NPM_HISTORY_KEYS[cfg[0]];
+          var unavailable = function () {
+            UPD[cfg[0]] = { kind: 'static', t: null, label: 'npm downloads API unreachable from this browser' };
+          };
+          if (!key) { unavailable(); return; }
+          loadHistory().then(function (series) {
+            var pts = series[key] || [];
+            if (!pts.length) { unavailable(); return; }
+            var last = pts[pts.length - 1];
+            setSrc('snapshot', Date.parse(last[0] + 'T00:00:00Z'), 'metrics-history.json · npm API unreachable');
+            setFrom(cfg[0], num(Number(last[1])), R_SNAPSHOT);
+          }).catch(unavailable);
+        });
     });
   })();
 
@@ -1080,7 +1111,6 @@
     document.body.appendChild(tip);
 
     var NUM = /^[#≈~×+-]?\s*[\d][\d,.\s]*[kKmMbB%+]?$/;
-    var REPO = 'yhm138/resume';
     var TREND_FILES = {
       'zh-voteup': ['web-stats.json', ['zhihu_voteup']],
       'zh-fav': ['web-stats.json', ['zhihu_favorited']],
@@ -1125,6 +1155,7 @@
       if (!m) txt = 'No update record · static or unavailable';
       else if (m.kind === 'live') txt = 'Live · read at ' + fmt(m.t) + (m.label ? ' · ' + m.label : '');
       else if (m.kind === 'worker') txt = 'Worker cache (10 min) · ' + (m.t ? fmt(m.t) : 'no timestamp');
+      else if (m.kind === 'static') txt = 'Static value · ' + (m.label || 'no live source');
       else if (m.t) txt = 'Snapshot · ' + fmt(m.t) + (m.label ? ' · ' + m.label : '');
       else txt = 'Snapshot · ' + (m.label || 'no timestamp');
       if (CHROME_NOTE && (el.id === 'm-chrome' || el.id === 'chrome-body')) txt += ' · ' + CHROME_NOTE;
@@ -1388,17 +1419,11 @@
       'm-repos': 'github_repos', 'cbg-repos': 'codeberg_repos',
       'tc-count': 'tianchi_races',
       'se-gold': 'se_gold', 'se-silver': 'se_silver', 'se-bronze': 'se_bronze',
-      'se-badges': 'se_badges_total', 'm-sebadges': 'se_badges_total'
+      'se-badges': 'se_badges_total', 'm-sebadges': 'se_badges_total',
+      'npm-dl': 'npm_downloads_image_rescue', 'npm-dl-btw': 'npm_downloads_btw',
+      'npm-dl-pin': 'npm_downloads_pin'
     };
-    var historyCache = null;
-    function loadHistory() {
-      if (!historyCache) {
-        historyCache = fetchJson('https://raw.githubusercontent.com/' + REPO + '/main/metrics-history.json?t=' + Date.now())
-          .then(function (h) { return (h && h.series) || {}; });
-        historyCache.catch(function () { historyCache = null; });
-      }
-      return historyCache;
-    }
+    var NPM_IDS = { 'npm-dl': 1, 'npm-dl-btw': 1, 'npm-dl-pin': 1 };
     // 每日快照：真实观测值，优先于重建历史；不足 2 天就回退到下面的重建/文件历史
     function historyTrend(id) {
       var key = id && HISTORY_KEYS[id];
@@ -1416,8 +1441,10 @@
     }
     function trendFor(el) {
       var id = el.id;
-      var p = SE_IDS[id] ? seTrend(id).then(function (tr) { return tr || dailyOrFallback(id); })
-                         : dailyOrFallback(id);
+      var p;
+      if (SE_IDS[id]) p = seTrend(id).then(function (tr) { return tr || dailyOrFallback(id); });
+      else if (NPM_IDS[id] && NPM_SERIES[id] && NPM_SERIES[id].length > 1) p = fallbackTrend(id);
+      else p = dailyOrFallback(id);
       return p.then(function (tr) {
         if (tr && CHROME_NOTE && (id === 'm-chrome' || id === 'chrome-body') &&
             tr.label.indexOf(CHROME_NOTE) < 0) {

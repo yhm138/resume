@@ -148,6 +148,30 @@ def direct_values():
     return out
 
 
+NPM_PACKAGES = (
+    ("npm_downloads_image_rescue", "dsh-image-rescue", "2026-11-12"),
+    ("npm_downloads_btw", "@aspen138/dsh-btw", "2026-11-17"),
+    ("npm_downloads_pin", "dsh-codex-session-pin", "2026-11-21"),
+)
+
+
+def npm_values():
+    """Cumulative npm downloads since release.
+
+    The page prefers the live API, but some browsers/networks cannot reach
+    api.npmjs.org; this snapshot lets the page fall back to yesterday's number and
+    say so instead of showing a stale static value as if nothing was recorded.
+    """
+    today = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
+    out = {}
+    for key, pkg, released in NPM_PACKAGES:
+        d = fetch("https://api.npmjs.org/downloads/range/%s:%s/%s" % (released, today, pkg))
+        total = sum(int(x.get("downloads") or 0) for x in d.get("downloads") or [])
+        if total > 0:
+            out[key] = total
+    return out
+
+
 def git(*args):
     return subprocess.run(["git"] + list(args), cwd=REPO, capture_output=True, text=True)
 
@@ -225,7 +249,7 @@ def main():
         return 1
 
     values = {}
-    for fn in (worker_values, direct_values):
+    for fn in (worker_values, direct_values, npm_values):
         try:
             values.update(fn())
         except Exception as e:
