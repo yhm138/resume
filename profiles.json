@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-11T01:40:34Z",
+  "generated_at": "2026-12-12T01:40:33Z",
   "stale": [],
   "oeis": {
     "sequences": 3,
@@ -46,7 +46,7 @@
   },
   "juejin": {
     "posts": 8,
-    "views": 3400,
+    "views": 3401,
     "diggs": 0,
     "followers": 2,
     "power": 97
@@ -70,6 +70,6 @@
   },
   "scriptcat": {
     "scripts": 6,
-    "installs": 2962
+    "installs": 2969
   }
 }
