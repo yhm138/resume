@@ -1,11 +1,11 @@
 {
-  "total": 621,
+  "total": 626,
   "items": 6,
   "listed": 6,
   "per_extension": [
     {
       "id": "ffdmfndahgihbfinbicpelddhikphgma",
-      "users": 108
+      "users": 109
     },
     {
       "id": "boebkheclhddjhdgligonfkneafgjcjd",
@@ -13,21 +13,21 @@
     },
     {
       "id": "cabmbcjgepkpfdlbaipmaaabonmbhhge",
-      "users": 6
+      "users": 5
     },
     {
       "id": "ffdeppmjhjegdeeklmaegggafilphkoc",
-      "users": 226
+      "users": 231
     },
     {
       "id": "ajlgcagiaaehcjcflefnijfbmaocnfmb",
-      "users": 14
+      "users": 13
     },
     {
       "id": "keggdnnfiiikofjdkbaehpgboikfeaji",
-      "users": 43
+      "users": 44
     }
   ],
-  "asof": "2026-12-12T01:30:19Z",
+  "asof": "2026-12-13T01:30:15Z",
   "stale": []
 }
