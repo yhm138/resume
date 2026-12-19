@@ -1,13 +1,13 @@
 {
-  "generated_at": "2026-12-17T01:41:42Z",
-  "total": 310,
+  "generated_at": "2026-12-19T01:41:58Z",
+  "total": 314,
   "countries": {
     "CN": 31,
     "HK": 4,
-    "SG": 2,
+    "SG": 3,
     "JP": 2,
-    "KR": 247,
-    "US": 19,
+    "KR": 249,
+    "US": 20,
     "GB": 3,
     "DE": 2
   }
