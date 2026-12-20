@@ -5,11 +5,11 @@
   "per_extension": [
     {
       "id": "ffdmfndahgihbfinbicpelddhikphgma",
-      "users": 113
+      "users": 110
     },
     {
       "id": "boebkheclhddjhdgligonfkneafgjcjd",
-      "users": 218
+      "users": 222
     },
     {
       "id": "cabmbcjgepkpfdlbaipmaaabonmbhhge",
@@ -17,17 +17,17 @@
     },
     {
       "id": "ffdeppmjhjegdeeklmaegggafilphkoc",
-      "users": 235
+      "users": 234
     },
     {
       "id": "ajlgcagiaaehcjcflefnijfbmaocnfmb",
-      "users": 12
+      "users": 11
     },
     {
       "id": "keggdnnfiiikofjdkbaehpgboikfeaji",
-      "users": 45
+      "users": 46
     }
   ],
-  "asof": "2026-12-19T01:30:17Z",
+  "asof": "2026-12-20T01:30:15Z",
   "stale": []
 }
