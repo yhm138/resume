@@ -1,6 +1,8 @@
 {
-  "generated_at": "2026-12-28T01:40:31Z",
-  "stale": [],
+  "generated_at": "2026-12-29T01:41:15Z",
+  "stale": [
+    "code360"
+  ],
   "oeis": {
     "sequences": 3,
     "revisions": 8
@@ -37,7 +39,7 @@
   },
   "csdn": {
     "posts": 8,
-    "visits": 53084,
+    "visits": 53088,
     "fans": 16,
     "likes": 17,
     "comments": 3,
@@ -46,7 +48,7 @@
   },
   "juejin": {
     "posts": 8,
-    "views": 3458,
+    "views": 3460,
     "diggs": 0,
     "followers": 2,
     "power": 97
@@ -70,6 +72,6 @@
   },
   "scriptcat": {
     "scripts": 6,
-    "installs": 3061
+    "installs": 3062
   }
 }
