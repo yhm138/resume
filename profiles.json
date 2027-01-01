@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31T01:41:16Z",
+  "generated_at": "2027-01-01T01:41:18Z",
   "stale": [
     "code360"
   ],
@@ -48,7 +48,7 @@
   },
   "juejin": {
     "posts": 8,
-    "views": 3462,
+    "views": 3465,
     "diggs": 0,
     "followers": 2,
     "power": 97
@@ -72,6 +72,6 @@
   },
   "scriptcat": {
     "scripts": 6,
-    "installs": 3074
+    "installs": 3079
   }
 }
